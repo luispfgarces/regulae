@@ -25,7 +25,7 @@ Whatever you want to do, please make sure to outline sample usage scenarios so t
 
 ## I want to contribute
 
-First of all, ensure you have appropriate .Net SDK installed (need .Net Core 3.1 and .Net Standard 2.0) and ensure you have a MongoDB instance running locally at port 27017.
+First of all, ensure you have appropriate .Net SDK installed (.NET 10 SDK or later) and ensure you have a MongoDB instance running locally at port 27017.
 
 1.  Fork repository.
 
