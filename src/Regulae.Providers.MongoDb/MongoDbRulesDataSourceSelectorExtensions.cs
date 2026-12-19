@@ -1,6 +1,7 @@
 namespace Regulae.Providers.MongoDb
 {
     using System;
+    using MongoDB.Bson;
     using MongoDB.Driver;
     using Regulae.Builder;
     using Regulae.Providers.MongoDb.Serialization;
@@ -43,6 +44,11 @@ namespace Regulae.Providers.MongoDb
             if (string.IsNullOrWhiteSpace(mongoDbProviderSettings.DatabaseName))
             {
                 throw new ArgumentException("Database name must be set.", nameof(mongoDbProviderSettings));
+            }
+
+            if (mongoDbProviderSettings.GuidRepresentation == GuidRepresentation.Unspecified)
+            {
+                throw new ArgumentException("Guid representation must be specified.", nameof(mongoDbProviderSettings));
             }
 
             MongoDbRulesDataSourceInitializer.InitializeAsync(mongoClient, mongoDbProviderSettings).GetAwaiter().GetResult();

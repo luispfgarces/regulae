@@ -1,7 +1,6 @@
 namespace Regulae.Providers.MongoDb.DataModel
 {
     using System;
-    using MongoDB.Bson;
     using MongoDB.Bson.Serialization.Attributes;
 
     internal class ConditionDataModel
@@ -13,7 +12,6 @@ namespace Regulae.Providers.MongoDb.DataModel
         public string DataType { get; set; }
 
         [BsonId(Order = 1)]
-        [BsonGuidRepresentation(GuidRepresentation.CSharpLegacy)]
         public Guid Id { get; set; }
 
         [BsonElement("name", Order = 2)]

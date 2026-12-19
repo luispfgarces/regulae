@@ -26,6 +26,22 @@ var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
     .Build();
 ```
 
+### Guid Representation
+
+MongoDB C# driver 3.x no longer defines a default representation for `Guid` values. The provider sets it only for Regulae documents (ruleset and condition ids, and `Guid` values inside rule content), through the `GuidRepresentation` setting, without changing the driver's Guid settings for the rest of your application.
+
+```csharp
+var settings = new MongoDbProviderSettings
+{
+    DatabaseName = "rules-db",
+    GuidRepresentation = GuidRepresentation.CSharpLegacy, // default
+};
+```
+
+- Defaults to `GuidRepresentation.CSharpLegacy`, the representation used by previous provider versions, so existing data keeps working.
+- `GuidRepresentation.Unspecified` is not allowed.
+- Serialization mappings are registered once per process, so the representation of the first configured MongoDB data source applies to all of them.
+
 ### Dependency Injection with Service Provider
 
 For DI-enabled applications:
