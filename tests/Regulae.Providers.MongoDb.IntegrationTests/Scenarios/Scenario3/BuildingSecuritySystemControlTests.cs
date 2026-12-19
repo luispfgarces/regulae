@@ -104,6 +104,10 @@ namespace Regulae.Providers.MongoDb.IntegrationTests.Scenarios.Scenario3
                 })
                 .ToArray();
 
+            // Data is seeded directly with the provider data models, so make sure the provider
+            // serialization is configured beforehand, as it would be when setting up the rules engine.
+            MongoDbRulesDataSourceInitializer.EnsureSerializationConfigured();
+
             var mongoDatabase = this.mongoClient.GetDatabase(this.mongoDbProviderSettings.DatabaseName);
 
             mongoDatabase.DropCollection(this.mongoDbProviderSettings.RulesetsCollectionName);
