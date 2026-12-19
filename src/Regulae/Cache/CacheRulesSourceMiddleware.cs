@@ -63,7 +63,9 @@ namespace Regulae.Cache
 
             if (this.cache.TryGet(cacheKey, out var cacheValue))
             {
-                return CloneCachedRules((IReadOnlyCollection<Rule>)cacheValue);
+                // Cached rules are not cloned here: the rules engine returns copies to its callers,
+                // so cached instances are never handed out.
+                return (IReadOnlyCollection<Rule>)cacheValue;
             }
 
             var rules = await next(args).ConfigureAwait(false);
@@ -94,17 +96,6 @@ namespace Regulae.Cache
             this.cache.EvictMany(GetRulesByRulesetCachekeyPrefix(args.Rule.Ruleset));
         }
 
-        private static Rule[] CloneCachedRules(IReadOnlyCollection<Rule> rulesFromCache)
-        {
-            var cachedRules = new Rule[rulesFromCache.Count];
-            var i = 0;
-            foreach (var rule in rulesFromCache)
-            {
-                cachedRules[i++] = rule.Clone();
-            }
-
-            return cachedRules;
-        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static string GetRulesByRulesetCachekeyPrefix(string ruleset)

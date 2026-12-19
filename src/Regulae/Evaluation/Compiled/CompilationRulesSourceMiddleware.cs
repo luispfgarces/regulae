@@ -40,18 +40,29 @@ namespace Regulae.Evaluation.Compiled
         {
             var rules = await next(args).ConfigureAwait(false);
 
+            // Rules given here may be shared instances (e.g. cached by the data source or by a
+            // cache middleware), so they are never changed. A rule that needs compilation is
+            // copied, and the compiled copy takes its place in the result.
+            Rule[]? resultRules = null;
+            var i = 0;
             foreach (var rule in rules)
             {
-                var compiled = this.TryCompile(rule);
-                if (compiled)
+                if (NeedsCompilation(rule))
                 {
+                    resultRules ??= CopyToArray(rules);
+                    var compiledRule = rule.Clone();
+                    this.TryCompile(compiledRule);
+
                     // Commit compilation result to data source, so that next time rule is loaded,
                     // it won't go through the compilation process again.
-                    await this.rulesDataSource.UpdateRuleAsync(rule).ConfigureAwait(false);
+                    await this.rulesDataSource.UpdateRuleAsync(compiledRule).ConfigureAwait(false);
+                    resultRules[i] = compiledRule;
                 }
+
+                i++;
             }
 
-            return rules;
+            return resultRules ?? rules;
         }
 
         public ValueTask<IReadOnlyDictionary<string, Ruleset>> HandleGetRulesetsAsync(GetRulesetsArgs args, GetRulesetsDelegate next) => next(args);
@@ -85,11 +96,30 @@ namespace Regulae.Evaluation.Compiled
             await next(args).ConfigureAwait(false);
         }
 
+        private static Rule[] CopyToArray(IReadOnlyCollection<Rule> rules)
+        {
+            var array = new Rule[rules.Count];
+            var i = 0;
+            foreach (var rule in rules)
+            {
+                array[i++] = rule;
+            }
+
+            return array;
+        }
+
+        private static bool NeedsCompilation(Rule rule)
+        {
+            var conditionNode = rule.RootCondition;
+
+            return conditionNode is { } && (!conditionNode.Properties.TryGetValue(ConditionNodeProperties.CompilationProperties.IsCompiledKey, out var compiledFlag) || !(bool)compiledFlag);
+        }
+
         private bool TryCompile(Rule rule)
         {
             var conditionNode = rule.RootCondition;
 
-            if (conditionNode is { } && (!conditionNode.Properties.TryGetValue(ConditionNodeProperties.CompilationProperties.IsCompiledKey, out var compiledFlag) || !(bool)compiledFlag))
+            if (NeedsCompilation(rule))
             {
                 var matchExpression = this.ruleConditionsExpressionBuilder.BuildExpression(conditionNode, MatchModes.Exact);
                 var compiledMatchExpression = matchExpression.Compile();
