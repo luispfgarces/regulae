@@ -1,6 +1,7 @@
 namespace Regulae.Providers.MongoDb.DataModel
 {
     using System;
+    using MongoDB.Bson;
     using MongoDB.Bson.Serialization.Attributes;
 
     internal class RulesetDataModel
@@ -8,7 +9,8 @@ namespace Regulae.Providers.MongoDb.DataModel
         [BsonElement("creation", Order = 3)]
         public DateTime Creation { get; set; }
 
-        [BsonElement("id", Order = 1)]
+        [BsonId(Order = 1)]
+        [BsonGuidRepresentation(GuidRepresentation.CSharpLegacy)]
         public Guid Id { get; set; }
 
         [BsonElement("name", Order = 2)]
