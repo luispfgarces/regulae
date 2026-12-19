@@ -123,6 +123,32 @@ namespace Regulae.Tests.Providers.InMemory
         }
 
         [Fact]
+        public void GetRulesBy_GivenNoChanges_ReturnsSameSnapshotAndChangesInvalidateIt()
+        {
+            // Arrange
+            var storage = new InMemoryRulesStorage();
+            storage.CreateRuleset("rsn");
+            var now = DateTime.UtcNow;
+            storage.AddRule(new RuleDataModel { Name = "A", Priority = 1, DateBegin = now, Ruleset = "rsn", Content = new object() });
+
+            // Act
+            var snapshot1 = storage.GetRulesBy("rsn");
+            var snapshot2 = storage.GetRulesBy("rsn");
+            storage.AddRule(new RuleDataModel { Name = "B", Priority = 2, DateBegin = now, Ruleset = "rsn", Content = new object() });
+            var snapshot3 = storage.GetRulesBy("rsn");
+            storage.UpdateRule(new RuleDataModel { Name = "A", Priority = 3, DateBegin = now, Ruleset = "rsn", Content = new object() });
+            var snapshot4 = storage.GetRulesBy("rsn");
+
+            // Assert
+            snapshot2.Should().BeSameAs(snapshot1);
+            snapshot1.Select(r => r.Name).Should().Equal("A");
+            snapshot3.Should().NotBeSameAs(snapshot1);
+            snapshot3.Select(r => r.Name).Should().Equal("A", "B");
+            snapshot4.Should().NotBeSameAs(snapshot3);
+            snapshot4.Select(r => r.Name).Should().Equal("B", "A");
+        }
+
+        [Fact]
         public void GetRulesBy_WhenRulesetMissing_Throws()
         {
             // Arrange

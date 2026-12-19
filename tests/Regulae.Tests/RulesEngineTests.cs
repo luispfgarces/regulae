@@ -402,9 +402,9 @@ namespace Regulae.Tests
             var actual = await sut.MatchManyAsync(ruleset, matchDateTime, conditions);
 
             // Assert
-            actual.Should().Contain(expected1)
-                .And.Contain(expected2)
-                .And.NotContain(notExpected);
+            actual.Should().BeEquivalentTo(new[] { expected1, expected2 }, o => o.WithStrictOrdering());
+            actual.Should().NotContain(expected1, "a copy must be returned, not the rules source instance")
+                .And.NotContain(expected2, "a copy must be returned, not the rules source instance");
             Mock.Get(this.rulesSourceMock).Verify(x => x.GetRulesAsync(It.IsAny<GetRulesArgs>()), Times.Once());
             Mock.Get(this.conditionsEvalEngineMock).Verify(x => x.Eval(
                 It.IsAny<IConditionNode>(),
@@ -460,7 +460,8 @@ namespace Regulae.Tests
             var actual = await sut.MatchOneAsync(ruleset, matchDateTime, conditions);
 
             // Assert
-            actual.Should().BeSameAs(expected);
+            actual.Should().BeEquivalentTo(expected);
+            actual.Should().NotBeSameAs(expected, "a copy must be returned, not the rules source instance");
             Mock.Get(this.rulesSourceMock).Verify(x => x.GetRulesAsync(It.IsAny<GetRulesArgs>()), Times.Once());
             Mock.Get(this.conditionsEvalEngineMock).Verify(x => x.Eval(
                 It.IsAny<IConditionNode>(),
@@ -515,7 +516,8 @@ namespace Regulae.Tests
             var actual = await sut.MatchOneAsync(ruleset, matchDateTime, conditions);
 
             // Assert
-            actual.Should().BeSameAs(expected);
+            actual.Should().BeEquivalentTo(expected);
+            actual.Should().NotBeSameAs(expected, "a copy must be returned, not the rules source instance");
             Mock.Get(this.rulesSourceMock).Verify(x => x.GetRulesAsync(It.IsAny<GetRulesArgs>()), Times.Once());
             Mock.Get(this.conditionsEvalEngineMock).Verify(x => x.Eval(
                 It.IsAny<IConditionNode>(),

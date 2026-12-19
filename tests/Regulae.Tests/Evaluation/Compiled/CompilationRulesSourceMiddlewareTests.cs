@@ -305,13 +305,16 @@ namespace Regulae.Tests.Evaluation.Compiled
                 .WhoseValue.Should().Be(true);
             actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey)
                 .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
+            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
                 .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
+            actualRule.Should().NotBeSameAs(expectedRule, "rules given by the next delegate may be shared, so a compiled copy must be returned");
+            expectedRule.RootCondition.Properties.Should().BeEmpty("rules given by the next delegate may be shared and must not be changed");
             nextDelegateWasInvoked.Should().BeTrue();
 
             Mock.VerifyAll(
                 Mock.Get(ruleConditionsExpressionBuilder),
                 Mock.Get(rulesDataSource));
+            Mock.Get(rulesDataSource).Verify(x => x.UpdateRuleAsync(actualRule), Times.Once());
         }
 
         [Fact]

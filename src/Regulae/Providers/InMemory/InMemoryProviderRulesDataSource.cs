@@ -1,10 +1,12 @@
 namespace Regulae.Providers.InMemory
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using Regulae;
+    using Regulae.Providers.InMemory.DataModel;
 
     /// <summary>
     /// The rules data source implementation for usage backed with a in-memory database.
@@ -14,6 +16,7 @@ namespace Regulae.Providers.InMemory
     {
         private readonly IInMemoryRulesStorage inMemoryRulesStorage;
         private readonly IRuleFactory ruleFactory;
+        private readonly ConcurrentDictionary<string, RulesetRulesCacheEntry> rulesetsRulesCache;
 
         internal InMemoryProviderRulesDataSource(
             IInMemoryRulesStorage inMemoryRulesStorage,
@@ -21,6 +24,7 @@ namespace Regulae.Providers.InMemory
         {
             this.inMemoryRulesStorage = inMemoryRulesStorage ?? throw new ArgumentNullException(nameof(inMemoryRulesStorage));
             this.ruleFactory = ruleFactory ?? throw new ArgumentNullException(nameof(ruleFactory));
+            this.rulesetsRulesCache = new ConcurrentDictionary<string, RulesetRulesCacheEntry>(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -106,14 +110,14 @@ namespace Regulae.Providers.InMemory
         /// <returns></returns>
         public ValueTask<IReadOnlyCollection<Rule>> GetRulesAsync(string ruleset, DateTime dateBegin, DateTime dateEnd)
         {
-            var filteredByRuleset = this.inMemoryRulesStorage.GetRulesBy(ruleset);
+            var rulesetRules = this.GetRulesetRules(ruleset);
 
-            var filteredRules = new List<Rule>(filteredByRuleset.Count);
-            foreach (var ruleDataModel in filteredByRuleset)
+            var filteredRules = new List<Rule>(rulesetRules.Length);
+            foreach (var rule in rulesetRules)
             {
-                if (ruleDataModel.DateBegin <= dateEnd && (ruleDataModel.DateEnd is null || ruleDataModel.DateEnd > dateBegin))
+                if (rule.DateBegin <= dateEnd && (rule.DateEnd is null || rule.DateEnd > dateBegin))
                 {
-                    filteredRules.Add(this.ruleFactory.CreateRule(ruleDataModel));
+                    filteredRules.Add(rule);
                 }
             }
 
@@ -204,5 +208,33 @@ namespace Regulae.Providers.InMemory
 
             return new ValueTask();
         }
+
+        /// <summary>
+        /// Gets the rules of a ruleset, built from the storage data models. The built rules are
+        /// reused for as long as the storage gives the same snapshot of the ruleset rules, so that
+        /// rules are not rebuilt on every call. Rules given by this method are shared, and must
+        /// not be changed by consumers.
+        /// </summary>
+        private Rule[] GetRulesetRules(string ruleset)
+        {
+            var snapshot = this.inMemoryRulesStorage.GetRulesBy(ruleset);
+
+            if (this.rulesetsRulesCache.TryGetValue(ruleset, out var cacheEntry) && ReferenceEquals(cacheEntry.Snapshot, snapshot))
+            {
+                return cacheEntry.Rules;
+            }
+
+            var rules = new Rule[snapshot.Count];
+            var i = 0;
+            foreach (var ruleDataModel in snapshot)
+            {
+                rules[i++] = this.ruleFactory.CreateRule(ruleDataModel);
+            }
+
+            this.rulesetsRulesCache[ruleset] = new RulesetRulesCacheEntry(snapshot, rules);
+            return rules;
+        }
+
+        private sealed record RulesetRulesCacheEntry(IReadOnlyCollection<RuleDataModel> Snapshot, Rule[] Rules);
     }
 }

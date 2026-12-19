@@ -11,9 +11,11 @@ namespace Regulae.Providers.InMemory
     {
         private readonly ConcurrentDictionary<string, ConditionDataModel> conditions;
         private readonly ConcurrentDictionary<string, RulesetDataModel> rulesets;
+        private readonly ConcurrentDictionary<string, RuleDataModel[]> rulesetsRulesSnapshots;
 
         public InMemoryRulesStorage()
         {
+            this.rulesetsRulesSnapshots = new ConcurrentDictionary<string, RuleDataModel[]>(StringComparer.Ordinal);
             this.conditions = new ConcurrentDictionary<string, ConditionDataModel>(StringComparer.Ordinal);
             this.rulesets = new ConcurrentDictionary<string, RulesetDataModel>(StringComparer.Ordinal);
         }
@@ -30,6 +32,7 @@ namespace Regulae.Providers.InMemory
                 }
 
                 AddRuleInternal(rulesetRules, ruleDataModel);
+                _ = this.rulesetsRulesSnapshots.TryRemove(ruleDataModel.Ruleset, out _);
             }
         }
 
@@ -65,9 +68,20 @@ namespace Regulae.Providers.InMemory
 
         public IReadOnlyCollection<RuleDataModel> GetRulesBy(string ruleset)
         {
+            // Returns an immutable snapshot of the ruleset rules. The same snapshot instance is
+            // returned until the ruleset rules change, which allows consumers to cache data
+            // derived from it.
+            if (this.rulesetsRulesSnapshots.TryGetValue(ruleset, out var snapshot))
+            {
+                return snapshot;
+            }
+
             var rules = this.GetRulesCollectionByRuleset(ruleset);
 
-            return rules;
+            lock (rules)
+            {
+                return this.rulesetsRulesSnapshots.GetOrAdd(ruleset, _ => rules.ToArray());
+            }
         }
 
         public IReadOnlyCollection<RulesetDataModel> GetRulesets()
@@ -87,6 +101,7 @@ namespace Regulae.Providers.InMemory
 
                 rulesetRules.Remove(existent);
                 AddRuleInternal(rulesetRules, ruleDataModel);
+                _ = this.rulesetsRulesSnapshots.TryRemove(ruleDataModel.Ruleset, out _);
             }
         }
 

@@ -2,6 +2,7 @@ namespace Regulae.Tests.Providers.InMemory
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Threading.Tasks;
     using FluentAssertions;
     using Moq;
@@ -252,6 +253,7 @@ namespace Regulae.Tests.Providers.InMemory
             storage.Setup(s => s.GetRulesBy(ruleset)).Returns([r1, r2, r3]);
 
             var factory = new Mock<IRuleFactory>();
+            factory.Setup(f => f.CreateRule(r1)).Returns(new Rule(r1.Name, r1.Ruleset, r1.DateBegin, r1.DateEnd, new ObjectContentContainer(r1.Content)));
             factory.Setup(f => f.CreateRule(r2)).Returns(new Rule(r2.Name, r2.Ruleset, r2.DateBegin, r2.DateEnd, new ObjectContentContainer(r2.Content)));
             factory.Setup(f => f.CreateRule(r3)).Returns(new Rule(r3.Name, r3.Ruleset, r3.DateBegin, r3.DateEnd, new ObjectContentContainer(r3.Content)));
 
@@ -261,7 +263,62 @@ namespace Regulae.Tests.Providers.InMemory
             var results = await ds.GetRulesAsync(ruleset, now.AddDays(-3), now.AddDays(1));
 
             // Assert
-            results.Should().HaveCount(2);
+            results.Select(r => r.Name).Should().BeEquivalentTo(new[] { "r2", "r3" });
+        }
+
+        [Fact]
+        public async Task GetRulesAsync_GivenStorageSnapshotIsUnchanged_ReusesBuiltRules()
+        {
+            // Arrange
+            var ruleset = "rsr";
+            var now = DateTime.UtcNow;
+            var r1 = new RuleDataModel { Name = "r1", Ruleset = ruleset, DateBegin = now.AddDays(-1), Priority = 1, Content = new object() };
+            RuleDataModel[] snapshot = [r1];
+
+            var storage = new Mock<IInMemoryRulesStorage>();
+            storage.Setup(s => s.GetRulesBy(ruleset)).Returns(snapshot);
+
+            var factory = new Mock<IRuleFactory>();
+            factory.Setup(f => f.CreateRule(r1)).Returns(() => new Rule(r1.Name, r1.Ruleset, r1.DateBegin, r1.DateEnd, new ObjectContentContainer(r1.Content)));
+
+            var ds = new InMemoryProviderRulesDataSource(storage.Object, factory.Object);
+
+            // Act
+            var first = await ds.GetRulesAsync(ruleset, now, now);
+            var second = await ds.GetRulesAsync(ruleset, now, now);
+
+            // Assert
+            second.Single().Should().BeSameAs(first.Single());
+            factory.Verify(f => f.CreateRule(r1), Times.Once());
+        }
+
+        [Fact]
+        public async Task GetRulesAsync_GivenStorageSnapshotChanged_RebuildsRules()
+        {
+            // Arrange
+            var ruleset = "rsc";
+            var now = DateTime.UtcNow;
+            var r1 = new RuleDataModel { Name = "r1", Ruleset = ruleset, DateBegin = now.AddDays(-1), Priority = 1, Content = new object() };
+            var r1Updated = new RuleDataModel { Name = "r1", Ruleset = ruleset, DateBegin = now.AddDays(-1), Priority = 1, Content = "updated" };
+
+            var storage = new Mock<IInMemoryRulesStorage>();
+            storage.SetupSequence(s => s.GetRulesBy(ruleset))
+                .Returns(new[] { r1 })
+                .Returns(new[] { r1Updated });
+
+            var factory = new Mock<IRuleFactory>();
+            factory.Setup(f => f.CreateRule(It.IsAny<RuleDataModel>()))
+                .Returns<RuleDataModel>(m => new Rule(m.Name, m.Ruleset, m.DateBegin, m.DateEnd, new ObjectContentContainer(m.Content)));
+
+            var ds = new InMemoryProviderRulesDataSource(storage.Object, factory.Object);
+
+            // Act
+            var first = await ds.GetRulesAsync(ruleset, now, now);
+            var second = await ds.GetRulesAsync(ruleset, now, now);
+
+            // Assert
+            second.Single().Should().NotBeSameAs(first.Single());
+            second.Single().ContentContainer.GetContentAs<string>().Should().Be("updated");
         }
 
         [Fact]

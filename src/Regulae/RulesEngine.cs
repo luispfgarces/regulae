@@ -294,7 +294,9 @@ namespace Regulae
             {
                 if (this.EvalRule(rule, evaluationOptions, conditionsAsDictionary, active))
                 {
-                    matchedRules.Add(rule);
+                    // Rules given by the rules source may be shared instances (e.g. cached), so a
+                    // copy is returned to avoid changes made by the caller affecting them.
+                    matchedRules.Add(rule.Clone());
                 }
             }
 
@@ -312,7 +314,9 @@ namespace Regulae
             {
                 if (this.EvalRule(rule, evaluationOptions, conditions, active))
                 {
-                    return rule;
+                    // Rules given by the rules source may be shared instances (e.g. cached), so a
+                    // copy is returned to avoid changes made by the caller affecting them.
+                    return rule.Clone();
                 }
             }
 
@@ -329,7 +333,9 @@ namespace Regulae
             {
                 if (this.EvalRule(rule, evaluationOptions, conditions, active))
                 {
-                    return rule;
+                    // Rules given by the rules source may be shared instances (e.g. cached), so a
+                    // copy is returned to avoid changes made by the caller affecting them.
+                    return rule.Clone();
                 }
             }
 
