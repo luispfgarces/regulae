@@ -7,7 +7,7 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
 using McMaster.Extensions.CommandLineUtils;
 
-[assembly: SimpleJob(RuntimeMoniker.Net80)]
+[assembly: SimpleJob(RuntimeMoniker.Net10_0)]
 
 internal static class Program
 {
