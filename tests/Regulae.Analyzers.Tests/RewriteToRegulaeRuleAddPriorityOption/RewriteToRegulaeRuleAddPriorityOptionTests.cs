@@ -54,11 +54,11 @@ namespace Sample
             };
 
             test.TestState.Sources.Add(("Test0.cs", testCode));
-            test.TestState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.TestState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
 
             test.FixedState.Sources.Add(("Test0.cs", fixedCode));
-            test.FixedState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.FixedState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
             test.FixedState.AdditionalReferences.Add(typeof(Rule).Assembly);
 
@@ -115,11 +115,11 @@ namespace Sample
             };
 
             test.TestState.Sources.Add(("Test0.cs", testCode));
-            test.TestState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.TestState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
 
             test.FixedState.Sources.Add(("Test0.cs", fixedCode));
-            test.FixedState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.FixedState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
             test.FixedState.AdditionalReferences.Add(typeof(Rule).Assembly);
 
@@ -178,11 +178,11 @@ namespace Sample
             };
 
             test.TestState.Sources.Add(("Test0.cs", testCode));
-            test.TestState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.TestState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
 
             test.FixedState.Sources.Add(("Test0.cs", fixedCode));
-            test.FixedState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.FixedState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
             test.FixedState.AdditionalReferences.Add(typeof(Rule).Assembly);
 
@@ -241,11 +241,11 @@ namespace Sample
             };
 
             test.TestState.Sources.Add(("Test0.cs", testCode));
-            test.TestState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.TestState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
 
             test.FixedState.Sources.Add(("Test0.cs", fixedCode));
-            test.FixedState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.FixedState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
             test.FixedState.AdditionalReferences.Add(typeof(Rule).Assembly);
 
@@ -302,11 +302,11 @@ namespace Sample
             };
 
             test.TestState.Sources.Add(("Test0.cs", testCode));
-            test.TestState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.TestState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
 
             test.FixedState.Sources.Add(("Test0.cs", fixedCode));
-            test.FixedState.ReferenceAssemblies = ReferenceAssemblies.Net.Net80
+            test.FixedState.ReferenceAssemblies = TestReferenceAssemblies.Net100
                 .AddPackages([new PackageIdentity("Rules.Framework", "2.0.8")]);
             test.FixedState.AdditionalReferences.Add(typeof(Rule).Assembly);
 
