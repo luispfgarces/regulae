@@ -43,8 +43,9 @@ namespace Regulae.Builder
                     var conditionExpressionBuilderProvider = new ConditionExpressionBuilderProvider();
                     var valueConditionNodeCompilerProvider = new ValueConditionNodeExpressionBuilderProvider(conditionExpressionBuilderProvider);
                     var ruleConditionsExpressionBuilder = new RuleConditionsExpressionBuilder(valueConditionNodeCompilerProvider, dataTypesConfigurationProvider, rulesEngineOptions);
-                    conditionsEvalEngine = new CompiledConditionsEvalEngine(conditionsTreeAnalyzer, rulesEngineOptions);
-                    var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(ruleConditionsExpressionBuilder, this.rulesDataSource);
+                    var compiledConditionsCache = new CompiledConditionsCache(ruleConditionsExpressionBuilder, new CompiledConditionsCacheOptions());
+                    conditionsEvalEngine = new CompiledConditionsEvalEngine(conditionsTreeAnalyzer, compiledConditionsCache);
+                    var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(compiledConditionsCache);
                     rulesSourceMiddlewares.Add(compilationRulesSourceMiddleware);
                     break;
 
