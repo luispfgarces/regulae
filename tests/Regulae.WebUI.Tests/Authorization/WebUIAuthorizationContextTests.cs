@@ -144,7 +144,7 @@ namespace Regulae.WebUI.Tests.Authorization
             (await pricing.IsAllowedAsync(WebUIActions.All, Taxes)).Should().BeTrue();
         }
 
-        private static async Task<WebUIAuthorizationContext> CreateContextAsync(ClaimsPrincipal? user, Action<WebUIAuthorizationOptions>? configure)
+        private static async Task<WebUIAuthorizationContext> CreateContextAsync(ClaimsPrincipal user, Action<WebUIAuthorizationOptions> configure)
         {
             var instanceProvider = new RulesEngineInstanceProvider();
             var pricing = await CreateRulesEngineAsync();
@@ -200,7 +200,7 @@ namespace Regulae.WebUI.Tests.Authorization
 
         private sealed class EmptyServiceProvider : IServiceProvider
         {
-            public object? GetService(Type serviceType) => null;
+            public object GetService(Type serviceType) => null;
         }
 
         private sealed class FixedAuthenticationStateProvider : AuthenticationStateProvider
