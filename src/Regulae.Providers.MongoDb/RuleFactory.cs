@@ -100,7 +100,7 @@ namespace Regulae.Providers.MongoDb
 
         private static ValueConditionNodeDataModel ConvertValueConditionNode(ValueConditionNode valueConditionNode)
         {
-            var properties = FilterProperties(valueConditionNode.Properties);
+            var properties = CopyProperties(valueConditionNode.Properties);
 
             return new ValueConditionNodeDataModel
             {
@@ -146,21 +146,8 @@ namespace Regulae.Providers.MongoDb
             return valueConditionNode;
         }
 
-        private static Dictionary<string, object> FilterProperties(IDictionary<string, object> source)
-        {
-            var properties = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var property in source)
-            {
-                if (property.Key.StartsWith("_compilation", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                properties[property.Key] = property.Value;
-            }
-
-            return properties;
-        }
+        private static Dictionary<string, object> CopyProperties(IDictionary<string, object> source)
+            => new Dictionary<string, object>(source, StringComparer.Ordinal);
 
         private ComposedConditionNodeDataModel ConvertComposedConditionNode(ComposedConditionNode composedConditionNode)
         {
@@ -171,7 +158,7 @@ namespace Regulae.Providers.MongoDb
                 conditionNodeDataModels[i++] = this.ConvertConditionNode(child);
             }
 
-            var properties = FilterProperties(composedConditionNode.Properties);
+            var properties = CopyProperties(composedConditionNode.Properties);
 
             return new ComposedConditionNodeDataModel
             {

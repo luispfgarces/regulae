@@ -166,35 +166,6 @@ namespace Regulae.Tests.Providers.InMemory
         }
 
         [Fact]
-        public void CreateRule_GivenRuleWithCompilationProperties_DoesNotStoreThem()
-        {
-            // Arrange
-            var rule = (Rule)Rule.Create<RulesetNames, ConditionNames>("Rule with legacy compilation properties")
-                .InRuleset(RulesetNames.RulesetSample)
-                .SetContent("content")
-                .Since(new DateTime(2020, 1, 1))
-                .ApplyWhen(c => c
-                    .And(a => a
-                        .Value(ConditionNames.SampleIntegerCondition, Operators.GreaterThan, 20)
-                        .Value(ConditionNames.SampleStringCondition, Operators.Equal, "TEST")))
-                .Build().Rule;
-            var rootCondition = (ComposedConditionNode)rule.RootCondition!;
-            rootCondition.Properties["_compilation_isCompiled"] = true;
-            rootCondition.Properties["custom"] = "kept";
-            rootCondition.ChildConditionNodes.First().Properties["_compilation_compiledMatchDelegate"] = new object();
-
-            var ruleFactory = new RuleFactory();
-
-            // Act
-            var ruleDataModel = ruleFactory.CreateRule(rule);
-
-            // Assert
-            var rootDataModel = ruleDataModel.RootCondition.Should().BeOfType<ComposedConditionNodeDataModel>().Subject;
-            rootDataModel.Properties.Keys.Should().Equal("custom");
-            rootDataModel.ChildConditionNodes.First().Properties.Should().BeEmpty();
-        }
-
-        [Fact]
         public void CreateRule_GivenRuleWithComposedNodeAndChildNodesOfEachDataType_ReturnsRuleDataModelInstance()
         {
             // Arrange

@@ -1,7 +1,6 @@
 namespace Regulae.Providers.InMemory
 {
     using System;
-    using System.Collections.Generic;
     using System.Linq;
     using System.Runtime.CompilerServices;
     using Regulae;
@@ -69,22 +68,6 @@ namespace Regulae.Providers.InMemory
                 new PropertiesDictionary(conditionNodeDataModel.Properties));
         }
 
-        private static PropertiesDictionary FilterProperties(IDictionary<string, object> source)
-        {
-            // Properties with the compilation prefix were used by older versions to keep compiled
-            // conditions, and are not stored.
-            var properties = new PropertiesDictionary(Math.Max(1, source.Count));
-            foreach (var property in source)
-            {
-                if (!property.Key.StartsWith(ConditionNodeProperties.CompilationProperties.Prefix, StringComparison.Ordinal))
-                {
-                    properties[property.Key] = property.Value;
-                }
-            }
-
-            return properties;
-        }
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static ValueConditionNodeDataModel ConvertValueConditionNode(ValueConditionNode valueConditionNode)
         {
@@ -94,7 +77,7 @@ namespace Regulae.Providers.InMemory
                 LogicalOperator = LogicalOperators.Eval,
                 RightOperand = valueConditionNode.RightOperand,
                 Operator = valueConditionNode.Operator,
-                Properties = FilterProperties(valueConditionNode.Properties),
+                Properties = new PropertiesDictionary(valueConditionNode.Properties),
             };
         }
 
@@ -123,7 +106,7 @@ namespace Regulae.Providers.InMemory
             {
                 ChildConditionNodes = conditionNodeDataModels,
                 LogicalOperator = composedConditionNode.LogicalOperator,
-                Properties = FilterProperties(composedConditionNode.Properties),
+                Properties = new PropertiesDictionary(composedConditionNode.Properties),
             };
         }
 
