@@ -2,10 +2,12 @@ namespace Regulae.WebUI.Tests.Authentication
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Net;
     using System.Net.Http;
     using System.Security.Claims;
     using System.Text.Encodings.Web;
+    using System.Text.RegularExpressions;
     using System.Threading.Tasks;
     using FluentAssertions;
     using Microsoft.AspNetCore.Authentication;
@@ -25,6 +27,7 @@ namespace Regulae.WebUI.Tests.Authentication
     public class WebUIAuthenticationTests
     {
         private const string FakeAuthorizationEndpoint = "https://login.example.com/authorize";
+        private const string TestSignInPath = "/test/sign-in";
 
         [Theory]
         [InlineData("/regulae-ui/instance")]
@@ -108,6 +111,41 @@ namespace Regulae.WebUI.Tests.Authentication
         }
 
         [Fact]
+        public async Task OpenIdConnect_LogoutWithSignedInUsersToken_SignsOutAtProvider()
+        {
+            // Arrange
+            using var host = await StartHostAsync(o =>
+            {
+                o.AllowAnonymous = true;
+                o.UseOpenIdConnect(ConfigureFakeProvider);
+            });
+            using var client = CreateClient(host);
+            var signIn = await client.GetAsync(TestSignInPath);
+            var sessionCookie = GetCookie(signIn, ".Regulae.WebUI");
+            using var pageRequest = new HttpRequestMessage(HttpMethod.Get, "/regulae-ui/instance");
+            pageRequest.Headers.Add("Cookie", sessionCookie);
+            var page = await client.SendAsync(pageRequest);
+            var pageBody = await page.Content.ReadAsStringAsync();
+            var token = Regex.Match(pageBody, "<input[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
+            var antiforgeryCookie = GetCookie(page, ".AspNetCore.Antiforgery.");
+
+            using var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/regulae-ui/account/logout")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { { "__RequestVerificationToken", token } }),
+            };
+            logoutRequest.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+
+            // Act
+            var response = await client.SendAsync(logoutRequest);
+
+            // Assert
+            pageBody.Should().Contain("Sign out");
+            token.Should().NotBeEmpty();
+            response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+            response.Headers.Location!.ToString().Should().StartWith("https://login.example.com/logout");
+        }
+
+        [Fact]
         public async Task Host_GivenHostScheme_UsesHostSignIn()
         {
             // Arrange
@@ -186,6 +224,12 @@ namespace Regulae.WebUI.Tests.Authentication
             };
         }
 
+        private static string GetCookie(HttpResponseMessage response, string namePrefix)
+        {
+            response.Headers.TryGetValues("Set-Cookie", out var cookies).Should().BeTrue();
+            return cookies!.First(c => c.StartsWith(namePrefix, StringComparison.Ordinal)).Split(';')[0];
+        }
+
         private static HttpClient CreateClient(IHost host)
         {
             var server = host.GetTestServer();
@@ -217,6 +261,10 @@ namespace Regulae.WebUI.Tests.Authentication
                     })
                     .Configure(app =>
                     {
+                        // Signs in to the Web UI cookie directly, standing in for a completed provider sign-in.
+                        app.Map(TestSignInPath, signIn => signIn.Run(context => context.SignInAsync(
+                            WebUIAuthenticationDefaults.CookieScheme,
+                            new ClaimsPrincipal(new ClaimsIdentity([new Claim("name", "Alice")], WebUIAuthenticationDefaults.CookieScheme, "name", "roles")))));
                         app.UseRouting();
                         app.UseAuthentication();
                         app.UseAuthorization();
