@@ -13,11 +13,13 @@ namespace Regulae.Rql.Pipeline.Assist
     internal class AssistEngine : IAssistEngine
     {
         private static readonly Regex suggestionBeginCharRegex = new Regex("^[a-zA-Z@].*$", RegexOptions.None, TimeSpan.FromSeconds(1));
+        private readonly IRqlAuthorizer authorizer;
         private readonly IRuntime runtime;
 
-        public AssistEngine(IRuntime runtime)
+        public AssistEngine(IRuntime runtime, IRqlAuthorizer authorizer = null)
         {
             this.runtime = runtime;
+            this.authorizer = authorizer;
         }
 
         public async Task<IReadOnlyList<IAssistSuggestion>> ProcessAssistAsync(
@@ -41,7 +43,7 @@ namespace Regulae.Rql.Pipeline.Assist
                 return EmptyAssistSuggestions();
             }
 
-            var astAssistSuggestions = await AssistAstWalker.Create(this.runtime, position)
+            var astAssistSuggestions = await AssistAstWalker.Create(this.runtime, position, this.authorizer)
                 .ProvideAssistSuggestionsAsync(statements).ConfigureAwait(false);
 
             if (astAssistSuggestions.Length > 0 && token != Token.None)

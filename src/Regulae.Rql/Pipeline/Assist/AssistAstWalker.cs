@@ -14,19 +14,21 @@ namespace Regulae.Rql.Pipeline.Assist
 
     internal class AssistAstWalker : IExpressionVisitor<Task<IAssistSuggestion[]>>, ISegmentVisitor<Task<IAssistSuggestion[]>>, IStatementVisitor<Task<IAssistSuggestion[]>>
     {
+        private readonly IRqlAuthorizer authorizer;
         private readonly RqlSourcePosition position;
         private readonly IRuntime runtime;
         private readonly Dictionary<string, object> storedContext;
 
-        private AssistAstWalker(IRuntime runtime, RqlSourcePosition position)
+        private AssistAstWalker(IRuntime runtime, RqlSourcePosition position, IRqlAuthorizer authorizer)
         {
             this.runtime = runtime;
+            this.authorizer = authorizer;
             this.position = position;
             this.storedContext = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         }
 
-        public static AssistAstWalker Create(IRuntime runtime, RqlSourcePosition position)
-            => new AssistAstWalker(runtime, position);
+        public static AssistAstWalker Create(IRuntime runtime, RqlSourcePosition position, IRqlAuthorizer authorizer = null)
+            => new AssistAstWalker(runtime, position, authorizer);
 
         public async Task<IAssistSuggestion[]> ProvideAssistSuggestionsAsync(IReadOnlyList<Statement> statements)
         {
@@ -255,8 +257,20 @@ namespace Regulae.Rql.Pipeline.Assist
 
                 if (dateEnd != DateTime.MinValue)
                 {
-                    var conditions = await this.runtime.GetUniqueConditionsAsync((string)rulesetName, dateBegin, dateEnd).ConfigureAwait(false);
-                    return MultipleAssistSuggestions(conditions.Value.Select(c => $"@{c.Unwrap<RqlString>().Value}").ToArray());
+                    if (!await this.IsAuthorizedAsync(RqlOperations.ReadConditions, (string)rulesetName).ConfigureAwait(false))
+                    {
+                        return EmptyAssistSuggestions();
+                    }
+
+                    try
+                    {
+                        var conditions = await this.runtime.GetUniqueConditionsAsync((string)rulesetName, dateBegin, dateEnd).ConfigureAwait(false);
+                        return MultipleAssistSuggestions(conditions.Value.Select(c => $"@{c.Unwrap<RqlString>().Value}").ToArray());
+                    }
+                    catch (RuntimeException)
+                    {
+                        return EmptyAssistSuggestions();
+                    }
                 }
             }
 
@@ -273,7 +287,17 @@ namespace Regulae.Rql.Pipeline.Assist
             if (rulesetSegment.RulesetName == Expression.None || rulesetSegment.RulesetName.ContainsPosition(this.position))
             {
                 var rulesets = await this.runtime.GetRulesetsAsync().ConfigureAwait(false);
-                return MultipleAssistSuggestions(rulesets.Value.Select(r => @$"""{r.Unwrap<RqlRuleset>().Value.Name}""").ToArray());
+                var rulesetNames = new List<string>(rulesets.Size);
+                foreach (var ruleset in rulesets.Value)
+                {
+                    var name = ruleset.Unwrap<RqlRuleset>().Value.Name;
+                    if (await this.IsAuthorizedAsync(RqlOperations.ListRuleset, name).ConfigureAwait(false))
+                    {
+                        rulesetNames.Add(@$"""{name}""");
+                    }
+                }
+
+                return MultipleAssistSuggestions(rulesetNames.ToArray());
             }
             else if (rulesetSegment.RulesetName is LiteralExpression rulesetName)
             {
@@ -320,6 +344,9 @@ namespace Regulae.Rql.Pipeline.Assist
 
         public async Task<IAssistSuggestion[]> VisitUnaryExpression(UnaryExpression expression)
             => await expression.Right.Accept(this).ConfigureAwait(false);
+
+        private ValueTask<bool> IsAuthorizedAsync(RqlOperations operation, string ruleset)
+            => this.authorizer is null ? new ValueTask<bool>(true) : this.authorizer.IsAuthorizedAsync(operation, ruleset);
 
         private static IAssistSuggestion[] EmptyAssistSuggestions() => [];
 

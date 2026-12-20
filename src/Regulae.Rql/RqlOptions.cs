@@ -9,6 +9,13 @@ namespace Regulae.Rql
     public class RqlOptions
     {
         /// <summary>
+        /// Gets or sets the authorizer checked before each RQL operation that reaches the rules
+        /// engine. When not set, every operation is allowed.
+        /// </summary>
+        /// <value>The authorizer.</value>
+        public IRqlAuthorizer Authorizer { get; set; }
+
+        /// <summary>
         /// Gets or sets the output writer.
         /// </summary>
         /// <value>The output writer.</value>
