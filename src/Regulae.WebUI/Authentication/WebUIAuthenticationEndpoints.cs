@@ -35,6 +35,14 @@ namespace Regulae.WebUI.Authentication
                 // POST with an antiforgery token, so another site cannot sign users out.
                 endpoints.MapPost(WebUIAuthenticationDefaults.LogoutPath, async (HttpContext httpContext, IAntiforgery antiforgery) =>
                 {
+                    // The endpoint is anonymous, so it doesn't sign the user in. The antiforgery token was issued
+                    // to the signed-in user, so the Web UI cookie is read first, or the token would never match.
+                    var authentication = await httpContext.AuthenticateAsync(WebUIAuthenticationDefaults.CookieScheme).ConfigureAwait(false);
+                    if (authentication.Succeeded)
+                    {
+                        httpContext.User = authentication.Principal;
+                    }
+
                     // The endpoint binds no form, so the token is checked here explicitly.
                     if (!await antiforgery.IsRequestValidAsync(httpContext).ConfigureAwait(false))
                     {
