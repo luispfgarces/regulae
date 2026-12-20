@@ -184,7 +184,7 @@ namespace Regulae.WebUI.Tests.Authorization
             return new GrantsPermissionProvider(options);
         }
 
-        private static ClaimsPrincipal User(string name, string[]? roles = null, Claim[]? claims = null)
+        private static ClaimsPrincipal User(string name, string[] roles = null, Claim[] claims = null)
         {
             var identityClaims = new List<Claim> { new(ClaimTypes.Name, name) };
             foreach (var role in roles ?? Array.Empty<string>())

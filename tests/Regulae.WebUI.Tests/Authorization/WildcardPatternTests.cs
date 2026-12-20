@@ -21,7 +21,7 @@ namespace Regulae.WebUI.Tests.Authorization
         [InlineData("", "Discounts", false)]
         [InlineData(null, "Discounts", false)]
         [InlineData("*", null, false)]
-        public void IsMatch_GivenPatternAndValue_ReturnsExpected(string? pattern, string? value, bool expected)
+        public void IsMatch_GivenPatternAndValue_ReturnsExpected(string pattern, string value, bool expected)
         {
             // Act
             var actual = WildcardPattern.IsMatch(pattern!, value!);
