@@ -15,8 +15,15 @@ namespace Regulae.WebUI.Sample
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            // Opt-in sign-in demo: run with "--auth keycloak" (see the keycloak folder and the "Keycloak" launch profile).
+            var useKeycloak = string.Equals(builder.Configuration["auth"], "keycloak", StringComparison.OrdinalIgnoreCase);
+            if (useKeycloak)
+            {
+                builder.Configuration.AddJsonFile("appsettings.Keycloak.json", optional: false);
+            }
+
             // Add services to the container.
-            builder.Services.AddControllersWithViews()
+            var mvcBuilder = builder.Services.AddControllersWithViews()
                 .AddRegulaeWebUI(registrar =>
                 {
                     registrar.AddInstance("Readme example", (_, _) => new BasicRulesEngineExample().RulesEngine)
@@ -41,6 +48,12 @@ namespace Regulae.WebUI.Sample
                         });
                 });
 
+            if (useKeycloak)
+            {
+                mvcBuilder.AddRegulaeWebUIAuthentication(builder.Configuration.GetSection("Regulae:WebUI:Authentication"))
+                    .AddRegulaeWebUIAuthorization(builder.Configuration.GetSection("Regulae:WebUI:Authorization"));
+            }
+
             builder.Logging.SetMinimumLevel(LogLevel.Trace).AddConsole();
 
             var app = builder.Build();
@@ -57,6 +70,12 @@ namespace Regulae.WebUI.Sample
             app.UseStaticFiles();
 
             app.UseRouting();
+
+            if (useKeycloak)
+            {
+                app.UseAuthentication();
+                app.UseAuthorization();
+            }
 
             app.UseAntiforgery();
 

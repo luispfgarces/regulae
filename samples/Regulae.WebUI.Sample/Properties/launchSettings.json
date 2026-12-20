@@ -18,6 +18,17 @@
                 "ASPNETCORE_ENVIRONMENT": "Development"
             }
         },
+        "Keycloak": {
+            "commandName": "Project",
+            "dotnetRunMessages": true,
+            "launchBrowser": true,
+            "launchUrl": "regulae-ui/instance-selection",
+            "applicationUrl": "http://localhost:5000",
+            "commandLineArgs": "--auth keycloak",
+            "environmentVariables": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            }
+        },
         "IIS Express": {
             "commandName": "IISExpress",
             "launchBrowser": true,
