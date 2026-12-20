@@ -5,6 +5,7 @@ namespace Regulae.WebUI
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.DependencyInjection.Extensions;
+    using Regulae.WebUI.Authentication;
     using Regulae.WebUI.Authorization;
     using Regulae.WebUI.Services;
 
@@ -98,6 +99,68 @@ namespace Regulae.WebUI
             return mvcCoreBuilder.AddRegulaeWebUIAuthorization(options => authorizationConfiguration.Bind(options));
         }
 
+        /// <summary>
+        /// Turns on sign-in for the Regulae Web UI: with an OpenID Connect provider, or with the
+        /// host's own authentication. Without it, every visitor is anonymous (the default).
+        /// </summary>
+        /// <param name="mvcBuilder">The MVC builder.</param>
+        /// <param name="authenticationOptionsAction">The authentication options configuration action.</param>
+        /// <returns></returns>
+        public static IMvcBuilder AddRegulaeWebUIAuthentication(this IMvcBuilder mvcBuilder, Action<WebUIAuthenticationOptions> authenticationOptionsAction)
+        {
+            ArgumentNullException.ThrowIfNull(mvcBuilder);
+            mvcBuilder.Services.AddRegulaeWebUIAuthenticationServices(BuildAuthenticationOptions(authenticationOptionsAction));
+            return mvcBuilder;
+        }
+
+        /// <summary>
+        /// Turns on sign-in for the Regulae Web UI with settings bound from configuration (Mode,
+        /// AllowAnonymous, HostSchemes, OpenIdConnect, SessionLifetime).
+        /// </summary>
+        /// <param name="mvcBuilder">The MVC builder.</param>
+        /// <param name="authenticationConfiguration">The configuration section holding the settings.</param>
+        /// <returns></returns>
+        public static IMvcBuilder AddRegulaeWebUIAuthentication(this IMvcBuilder mvcBuilder, IConfiguration authenticationConfiguration)
+        {
+            ArgumentNullException.ThrowIfNull(authenticationConfiguration);
+            return mvcBuilder.AddRegulaeWebUIAuthentication(options => authenticationConfiguration.Bind(options));
+        }
+
+        /// <summary>
+        /// Turns on sign-in for the Regulae Web UI: with an OpenID Connect provider, or with the
+        /// host's own authentication. Without it, every visitor is anonymous (the default).
+        /// </summary>
+        /// <param name="mvcCoreBuilder">The MVC core builder.</param>
+        /// <param name="authenticationOptionsAction">The authentication options configuration action.</param>
+        /// <returns></returns>
+        public static IMvcCoreBuilder AddRegulaeWebUIAuthentication(this IMvcCoreBuilder mvcCoreBuilder, Action<WebUIAuthenticationOptions> authenticationOptionsAction)
+        {
+            ArgumentNullException.ThrowIfNull(mvcCoreBuilder);
+            mvcCoreBuilder.Services.AddRegulaeWebUIAuthenticationServices(BuildAuthenticationOptions(authenticationOptionsAction));
+            return mvcCoreBuilder;
+        }
+
+        /// <summary>
+        /// Turns on sign-in for the Regulae Web UI with settings bound from configuration (Mode,
+        /// AllowAnonymous, HostSchemes, OpenIdConnect, SessionLifetime).
+        /// </summary>
+        /// <param name="mvcCoreBuilder">The MVC core builder.</param>
+        /// <param name="authenticationConfiguration">The configuration section holding the settings.</param>
+        /// <returns></returns>
+        public static IMvcCoreBuilder AddRegulaeWebUIAuthentication(this IMvcCoreBuilder mvcCoreBuilder, IConfiguration authenticationConfiguration)
+        {
+            ArgumentNullException.ThrowIfNull(authenticationConfiguration);
+            return mvcCoreBuilder.AddRegulaeWebUIAuthentication(options => authenticationConfiguration.Bind(options));
+        }
+
+        private static WebUIAuthenticationOptions BuildAuthenticationOptions(Action<WebUIAuthenticationOptions> authenticationOptionsAction)
+        {
+            ArgumentNullException.ThrowIfNull(authenticationOptionsAction);
+            var options = new WebUIAuthenticationOptions();
+            authenticationOptionsAction(options);
+            return options;
+        }
+
         private static void AddRegulaeWebUIAuthorizationServices(this IServiceCollection services, Action<WebUIAuthorizationOptions> authorizationOptionsAction)
         {
             ArgumentNullException.ThrowIfNull(authorizationOptionsAction);
@@ -122,6 +185,7 @@ namespace Regulae.WebUI
 
             // Authorization: open to everyone unless grants or a custom provider are registered.
             services.TryAddSingleton<IWebUIPermissionProvider>(AllowAllPermissionProvider.Instance);
+            services.TryAddSingleton(new WebUIAuthenticationOptions());
             services.AddScoped<WebUIAuthorizationContext>();
 
             // Blazor

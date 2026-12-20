@@ -1,5 +1,9 @@
 @attribute [ExcludeFromCodeCoverage]
 @inherits LayoutComponentBase
+@using Regulae.WebUI.Authentication
+@inject WebUIAuthenticationOptions AuthenticationOptions
+@inject WebUIAuthorizationContext AuthorizationContext
+@inject NavigationManager NavigationManager
 
 <div class="page">
     <div class="container-fluid">
@@ -12,6 +16,26 @@
             <div class="col">
                 <span style="font-size: 1.5em; color: rgba(0,0,0,0.37);">Web UI</span>
             </div>
+            @if (this.AuthenticationOptions.Mode != WebUIAuthenticationModes.None)
+            {
+                <div class="col-auto d-flex align-items-center">
+                    @if (this.userName is not null)
+                    {
+                        <span class="me-3"><Icon Name="IconName.PersonCircle" Class="me-1" />@(this.userName)</span>
+                        @if (this.AuthenticationOptions.Mode == WebUIAuthenticationModes.OpenIdConnect)
+                        {
+                            <form method="post" action="@(WebUIAuthenticationDefaults.LogoutPath)" class="m-0">
+                                <AntiforgeryToken />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Sign out</button>
+                            </form>
+                        }
+                    }
+                    else
+                    {
+                        <a class="btn btn-sm btn-outline-primary" href="@(this.loginUrl)">Sign in</a>
+                    }
+                </div>
+            }
         </div>
         <div class="row">
             <div class="sidebar border-end">
@@ -32,3 +56,25 @@
     <a href="" class="reload">Reload</a>
     <a class="dismiss">🗙</a>
 </div>
+
+@code {
+    private string loginUrl;
+    private string userName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (this.AuthenticationOptions.Mode == WebUIAuthenticationModes.None)
+        {
+            return;
+        }
+
+        var user = await this.AuthorizationContext.GetUserAsync();
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            this.userName = string.IsNullOrWhiteSpace(user.Identity.Name) ? "Signed in" : user.Identity.Name;
+        }
+
+        var returnUrl = "/" + this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri);
+        this.loginUrl = $"{WebUIAuthenticationDefaults.LoginPath}?returnUrl={Uri.EscapeDataString(returnUrl)}";
+    }
+}

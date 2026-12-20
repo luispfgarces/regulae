@@ -9,6 +9,7 @@ namespace Regulae.WebUI
     using Microsoft.AspNetCore.StaticFiles;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.FileProviders;
+    using Regulae.WebUI.Authentication;
     using Regulae.WebUI.Services;
 
     /// <summary>
@@ -59,16 +60,27 @@ namespace Regulae.WebUI
                 RequestPath = new PathString("/regulae-ui"),
             });
 
+            var authenticationOptions = app.ApplicationServices.GetService<WebUIAuthenticationOptions>() ?? new WebUIAuthenticationOptions();
+            var requiresAuthorization = authenticationOptions.Mode != WebUIAuthenticationModes.None;
+
             app.UseEndpoints(builder =>
             {
-                builder.MapGet("/regulae-ui", ctx =>
+                var home = builder.MapGet("/regulae-ui", ctx =>
                 {
                     ctx.Response.Redirect("/regulae-ui/instance");
                     return Task.CompletedTask;
                 });
 
-                builder.MapRazorComponents<WebUIApp>()
+                // The conventions also cover the Blazor hub, so the circuit gets the signed-in user.
+                var components = builder.MapRazorComponents<WebUIApp>()
                     .AddInteractiveServerRenderMode();
+
+                if (requiresAuthorization)
+                {
+                    home.RequireAuthorization(WebUIAuthenticationDefaults.PolicyName);
+                    components.RequireAuthorization(WebUIAuthenticationDefaults.PolicyName);
+                    builder.MapRegulaeWebUIAccountEndpoints(authenticationOptions);
+                }
             });
 
             return app;
