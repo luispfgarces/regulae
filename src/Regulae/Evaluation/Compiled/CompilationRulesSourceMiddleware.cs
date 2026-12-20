@@ -20,13 +20,13 @@ namespace Regulae.Evaluation.Compiled
             this.compiledConditionsCache = compiledConditionsCache;
         }
 
-        public ValueTask HandleAddRuleAsync(
+        public async ValueTask HandleAddRuleAsync(
             AddRuleArgs args,
             AddRuleDelegate next)
         {
             this.Compile(args.Rule);
 
-            return next(args);
+            await next(args).ConfigureAwait(false);
         }
 
         public ValueTask HandleCreateConditionAsync(CreateConditionArgs args, CreateConditionDelegate next) => next(args);
@@ -41,13 +41,13 @@ namespace Regulae.Evaluation.Compiled
 
         public ValueTask<IReadOnlyCollection<Rule>> HandleGetRulesFilteredAsync(GetRulesFilteredArgs args, GetRulesFilteredDelegate next) => next(args);
 
-        public ValueTask HandleUpdateRuleAsync(
+        public async ValueTask HandleUpdateRuleAsync(
             UpdateRuleArgs args,
             UpdateRuleDelegate next)
         {
             this.Compile(args.Rule);
 
-            return next(args);
+            await next(args).ConfigureAwait(false);
         }
 
         private void Compile(Rule rule)
