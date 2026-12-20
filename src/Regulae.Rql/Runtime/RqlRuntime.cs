@@ -78,7 +78,7 @@ namespace Regulae.Rql.Runtime
 
         public async ValueTask<RqlArray> GetUniqueConditionsAsync(string rulesetName, DateTime dateBegin, DateTime dateEnd)
         {
-            var conditions = await this.rulesEngine.GetUniqueConditionsAsync(rulesetName, dateBegin, dateEnd).ConfigureAwait(false);
+            var conditions = await GuardAccessAsync(() => this.rulesEngine.GetUniqueConditionsAsync(rulesetName, dateBegin, dateEnd)).ConfigureAwait(false);
             var rqlArrayConditions = new RqlArray(conditions.Count);
             var i = 0;
             foreach (var condition in conditions)
@@ -98,7 +98,7 @@ namespace Regulae.Rql.Runtime
 
             if (matchRulesArgs.MatchCardinality == MatchCardinality.One)
             {
-                var rule = await this.rulesEngine.MatchOneAsync(matchRulesArgs.Ruleset, matchRulesArgs.MatchDate.Value, matchRulesArgs.Conditions).ConfigureAwait(false);
+                var rule = await GuardAccessAsync(() => this.rulesEngine.MatchOneAsync(matchRulesArgs.Ruleset, matchRulesArgs.MatchDate.Value, matchRulesArgs.Conditions)).ConfigureAwait(false);
                 if (rule != null)
                 {
                     var rqlArrayOne = new RqlArray(1);
@@ -109,7 +109,7 @@ namespace Regulae.Rql.Runtime
                 return new RqlArray(0);
             }
 
-            var rules = await this.rulesEngine.MatchManyAsync(matchRulesArgs.Ruleset, matchRulesArgs.MatchDate.Value, matchRulesArgs.Conditions).ConfigureAwait(false);
+            var rules = await GuardAccessAsync(() => this.rulesEngine.MatchManyAsync(matchRulesArgs.Ruleset, matchRulesArgs.MatchDate.Value, matchRulesArgs.Conditions)).ConfigureAwait(false);
             var rqlArrayAll = new RqlArray(rules.Count);
             var i = 0;
             foreach (var rule in rules)
@@ -131,7 +131,7 @@ namespace Regulae.Rql.Runtime
                 ExcludeRulesWithoutSearchConditions = true,
             };
 
-            var rules = await this.rulesEngine.SearchAsync(searchArgs).ConfigureAwait(false);
+            var rules = await GuardAccessAsync(() => this.rulesEngine.SearchAsync(searchArgs)).ConfigureAwait(false);
             var rqlArray = new RqlArray(rules.Count);
             var i = 0;
             foreach (var rule in rules)
@@ -140,6 +140,20 @@ namespace Regulae.Rql.Runtime
             }
 
             return rqlArray;
+        }
+
+        private static async Task<T> GuardAccessAsync<T>(Func<Task<T>> call)
+        {
+            try
+            {
+                return await call().ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                // Callers are expected to check authorization first. Reaching this point means a
+                // check was missed: report it as a RQL error instead of breaking the RQL engine.
+                throw new RuntimeException($"Access denied: {ex.Message}");
+            }
         }
 
         private static IRuntimeValue Divide(IRuntimeValue leftOperand, IRuntimeValue rightOperand) => leftOperand switch

@@ -35,8 +35,9 @@ namespace Regulae.Rql
             var parseStrategyProvider = new ParseStrategyPool();
             var parser = new Parser(parseStrategyProvider);
             var reverseRqlBuilder = new ReverseRqlBuilder();
-            var interpreter = new Interpreter(runtime, reverseRqlBuilder);
-            var assistEngine = new AssistEngine(runtime);
+            var authorizer = this.options?.Authorizer;
+            var interpreter = new Interpreter(runtime, reverseRqlBuilder, authorizer);
+            var assistEngine = new AssistEngine(runtime, authorizer);
             var args = new RqlEngineArgs
             {
                 AssistEngine = assistEngine,
