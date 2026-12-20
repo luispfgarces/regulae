@@ -171,6 +171,18 @@ person = OBJECT {
 };
 ```
 
+### Authorization
+
+RQL can check what the caller may do before it reaches the rules engine. Implement `IRulesEngineAuthorizer` (in the `Regulae` namespace) for the current caller and set it on `RqlOptions.Authorizer`:
+
+```csharp
+var rqlOptions = RqlOptions.NewWithDefaults();
+rqlOptions.Authorizer = new MyCallerAuthorizer(currentUser);
+using var rqlEngine = rulesEngine.GetRqlEngine(rqlOptions);
+```
+
+RQL asks for `ListRulesets` to resolve a ruleset name, `MatchRules` before `MATCH`, `SearchRules` before `SEARCH`, and `ReadUniqueConditions` for condition suggestions. A ruleset the caller can't list is reported as "not found or you don't have permission to see it", so its existence isn't revealed. Other denials are reported as an "Access denied" error at the statement's position, and execution stops there. Without an authorizer, everything is allowed.
+
 For a complete formal grammar of the language, see the separate document: [RQL Grammar Specification](rql-grammar.md).
 
 
