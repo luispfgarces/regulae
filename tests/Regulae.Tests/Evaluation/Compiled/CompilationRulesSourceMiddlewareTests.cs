@@ -2,14 +2,12 @@ namespace Regulae.Tests.Evaluation.Compiled
 {
     using System;
     using System.Collections.Generic;
-    using System.Linq;
     using System.Linq.Expressions;
     using System.Threading.Tasks;
     using FluentAssertions;
     using Moq;
     using Regulae;
     using Regulae.Builder.Generic;
-    using Regulae.Core;
     using Regulae.Evaluation;
     using Regulae.Evaluation.Compiled;
     using Regulae.Source;
@@ -18,593 +16,151 @@ namespace Regulae.Tests.Evaluation.Compiled
 
     public class CompilationRulesSourceMiddlewareTests
     {
+        private readonly CompiledConditionsCache compiledConditionsCache;
+        private readonly IRuleConditionsExpressionBuilder ruleConditionsExpressionBuilder;
+
+        public CompilationRulesSourceMiddlewareTests()
+        {
+            Expression<Func<IDictionary<string, Operand>, bool>> expression = (_) => true;
+            this.ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
+            Mock.Get(this.ruleConditionsExpressionBuilder)
+                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
+                .Returns(expression);
+            this.compiledConditionsCache = new CompiledConditionsCache(this.ruleConditionsExpressionBuilder, new CompiledConditionsCacheOptions());
+        }
+
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWithCompiledConditionAndNextDelegate_IgnoresAndProceedsToNextDelegate()
+        public async Task HandleAddRuleAsync_GivenRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
         {
             // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            // Simulate compiled rule.
-            expectedRule.RootCondition.Properties[ConditionNodeProperties.CompilationProperties.IsCompiledKey] = true;
-
-            var addRuleArgs = new AddRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
+            var rule = (Rule)CreateTestRule(withCondition: true).Rule;
+            var args = new AddRuleArgs { Rule = rule };
             var nextDelegateWasInvoked = false;
-            var nextDelegate = new AddRuleDelegate((_) =>
+            var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
+
+            // Act
+            await middleware.HandleAddRuleAsync(args, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
             });
 
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
+            // Assert
+            nextDelegateWasInvoked.Should().BeTrue();
+            rule.RootCondition!.Properties.Should().BeEmpty();
+            this.VerifyCompiledOnce();
+        }
 
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
+        [Fact]
+        public async Task HandleAddRuleAsync_GivenRuleWithoutConditions_ProceedsWithoutCompiling()
+        {
+            // Arrange
+            var rule = (Rule)CreateTestRule(withCondition: false).Rule;
+            var args = new AddRuleArgs { Rule = rule };
+            var nextDelegateWasInvoked = false;
+            var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            await compilationRulesSourceMiddleware.HandleAddRuleAsync(addRuleArgs, nextDelegate);
+            await middleware.HandleAddRuleAsync(args, _ =>
+            {
+                nextDelegateWasInvoked = true;
+                return new ValueTask();
+            });
 
             // Assert
             nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
+            Mock.Get(this.ruleConditionsExpressionBuilder)
                 .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
         }
 
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWithoutConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
+        public async Task HandleAddRuleAsync_GivenRuleWhoseConditionsFailToCompile_ThrowsAndDoesNotProceed()
         {
             // Arrange
-            var ruleResult = CreateTestRule(withCondition: false);
-            var expectedRule = ruleResult.Rule;
-
-            var addRuleArgs = new AddRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
+            var failingExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
+            Mock.Get(failingExpressionBuilder)
+                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
+                .Throws(new NotSupportedException("Unsupported condition."));
+            var cache = new CompiledConditionsCache(failingExpressionBuilder, new CompiledConditionsCacheOptions());
+            var rule = (Rule)CreateTestRule(withCondition: true).Rule;
             var nextDelegateWasInvoked = false;
-            var nextDelegate = new AddRuleDelegate((_) =>
+            var middleware = new CompilationRulesSourceMiddleware(cache);
+
+            // Act
+            var act = async () => await middleware.HandleAddRuleAsync(new AddRuleArgs { Rule = rule }, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
             });
 
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            await compilationRulesSourceMiddleware.HandleAddRuleAsync(addRuleArgs, nextDelegate);
-
             // Assert
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
+            await act.Should().ThrowAsync<NotSupportedException>();
+            nextDelegateWasInvoked.Should().BeFalse();
         }
 
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWithUncompiledConditionAndNextDelegate_CompilesAndProceedsToNextDelegate()
+        public async Task HandleGetRulesAsync_GivenArgsAndNextDelegate_ReturnsNextDelegateRulesUnchangedWithoutCompiling()
         {
             // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            var addRuleArgs = new AddRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new AddRuleDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask();
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            await compilationRulesSourceMiddleware.HandleAddRuleAsync(addRuleArgs, nextDelegate);
-
-            // Assert
-            expectedRule.RootCondition.Properties.Should().HaveCount(3);
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.IsCompiledKey)
-                .WhoseValue.Should().Be(true);
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.VerifyAll(
-                Mock.Get(ruleConditionsExpressionBuilder));
-        }
-
-        [Fact]
-        public async Task HandleGetRulesAsync_GivenArgsFilteringToRulesWithCompiledConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            // Simulate compiled rule.
-            expectedRule.RootCondition.Properties[ConditionNodeProperties.CompilationProperties.IsCompiledKey] = true;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesArgs = new GetRulesArgs
+            var rule = (Rule)CreateTestRule(withCondition: true).Rule;
+            IReadOnlyCollection<Rule> expectedRules = new[] { rule };
+            var args = new GetRulesArgs
             {
                 Ruleset = RulesetNames.Type1.ToString(),
                 DateBegin = DateTime.UtcNow.AddDays(-1),
                 DateEnd = DateTime.UtcNow.AddDays(1),
             };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
+            var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesAsync(getRulesArgs, nextDelegate);
+            var actualRules = await middleware.HandleGetRulesAsync(args, _ => new ValueTask<IReadOnlyCollection<Rule>>(expectedRules));
 
             // Assert
-            actualRules.Should().BeEquivalentTo(expectedRules);
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
+            actualRules.Should().BeSameAs(expectedRules);
+            rule.RootCondition!.Properties.Should().BeEmpty();
+            Mock.Get(this.ruleConditionsExpressionBuilder)
                 .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.IsAny<Rule>()), Times.Never());
         }
 
         [Fact]
-        public async Task HandleGetRulesAsync_GivenArgsFilteringToRulesWithoutConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
+        public async Task HandleGetRulesFilteredAsync_GivenArgsAndNextDelegate_ReturnsNextDelegateRulesUnchangedWithoutCompiling()
         {
             // Arrange
-            var ruleResult = CreateTestRule(withCondition: false);
-            var expectedRule = ruleResult.Rule;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesArgs = new GetRulesArgs
-            {
-                Ruleset = RulesetNames.Type1.ToString(),
-                DateBegin = DateTime.UtcNow.AddDays(-1),
-                DateEnd = DateTime.UtcNow.AddDays(1),
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
+            var rule = (Rule)CreateTestRule(withCondition: true).Rule;
+            IReadOnlyCollection<Rule> expectedRules = new[] { rule };
+            var args = new GetRulesFilteredArgs { Ruleset = RulesetNames.Type1.ToString() };
+            var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesAsync(getRulesArgs, nextDelegate);
+            var actualRules = await middleware.HandleGetRulesFilteredAsync(args, _ => new ValueTask<IReadOnlyCollection<Rule>>(expectedRules));
 
             // Assert
-            actualRules.Should().BeEquivalentTo(expectedRules);
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
+            actualRules.Should().BeSameAs(expectedRules);
+            rule.RootCondition!.Properties.Should().BeEmpty();
+            Mock.Get(this.ruleConditionsExpressionBuilder)
                 .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.IsAny<Rule>()), Times.Never());
         }
 
         [Fact]
-        public async Task HandleGetRulesAsync_GivenArgsFilteringToRulesWithUncompiledConditionsAndNextDelegate_CompilesUpdatesAndProceedsToNextDelegate()
+        public async Task HandleUpdateRuleAsync_GivenRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
         {
             // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesArgs = new GetRulesArgs
-            {
-                Ruleset = RulesetNames.Type1.ToString(),
-                DateBegin = DateTime.UtcNow.AddDays(-1),
-                DateEnd = DateTime.UtcNow.AddDays(1),
-            };
-
+            var rule = (Rule)CreateTestRule(withCondition: true).Rule;
+            var args = new UpdateRuleArgs { Rule = rule };
             var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
+            var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesAsync(getRulesArgs, nextDelegate);
-
-            // Assert
-            actualRules.Should().HaveCount(1);
-            var actualRule = actualRules.First();
-            actualRule.RootCondition.Properties.Should().HaveCount(3);
-            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.IsCompiledKey)
-                .WhoseValue.Should().Be(true);
-            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            actualRule.Should().NotBeSameAs(expectedRule, "rules given by the next delegate may be shared, so a compiled copy must be returned");
-            expectedRule.RootCondition.Properties.Should().BeEmpty("rules given by the next delegate may be shared and must not be changed");
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.VerifyAll(
-                Mock.Get(ruleConditionsExpressionBuilder),
-                Mock.Get(rulesDataSource));
-            Mock.Get(rulesDataSource).Verify(x => x.UpdateRuleAsync(actualRule), Times.Once());
-        }
-
-        [Fact]
-        public async Task HandleGetRulesFilteredAsync_GivenArgsFilteringToRulesWithCompiledConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            // Simulate compiled rule.
-            expectedRule.RootCondition.Properties[ConditionNodeProperties.CompilationProperties.IsCompiledKey] = true;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesFilteredArgs = new GetRulesFilteredArgs
-            {
-                Ruleset = RulesetNames.Type1.ToString(),
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesFilteredDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesFilteredAsync(getRulesFilteredArgs, nextDelegate);
-
-            // Assert
-            actualRules.Should().BeEquivalentTo(expectedRules);
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.IsAny<Rule>()), Times.Never());
-        }
-
-        [Fact]
-        public async Task HandleGetRulesFilteredAsync_GivenArgsFilteringToRulesWithoutConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: false);
-            var expectedRule = ruleResult.Rule;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesFilteredArgs = new GetRulesFilteredArgs
-            {
-                Ruleset = RulesetNames.Type1.ToString(),
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesFilteredDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesFilteredAsync(getRulesFilteredArgs, nextDelegate);
-
-            // Assert
-            actualRules.Should().BeEquivalentTo(expectedRules);
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.IsAny<Rule>()), Times.Never());
-        }
-
-        [Fact]
-        public async Task HandleGetRulesFilteredAsync_GivenArgsFilteringToRulesWithUncompiledConditionsAndNextDelegate_CompilesUpdatesAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-            var expectedRules = new Rule[] { expectedRule };
-
-            var getRulesFilteredArgs = new GetRulesFilteredArgs
-            {
-                Ruleset = RulesetNames.Type1.ToString(),
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new GetRulesFilteredDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask<IReadOnlyCollection<Rule>>(expectedRules);
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()));
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            var actualRules = await compilationRulesSourceMiddleware.HandleGetRulesFilteredAsync(getRulesFilteredArgs, nextDelegate);
-
-            // Assert
-            actualRules.Should().HaveCount(1);
-            var actualRule = actualRules.First();
-            actualRule.RootCondition.Properties.Should().HaveCount(3);
-            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.IsCompiledKey)
-                .WhoseValue.Should().Be(true);
-            actualRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.VerifyAll(
-                Mock.Get(ruleConditionsExpressionBuilder),
-                Mock.Get(rulesDataSource));
-        }
-
-        [Fact]
-        public async Task HandleUpdateRuleAsync_GivenRuleWithCompiledConditionAndNextDelegate_IgnoresAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            // Simulate compiled rule.
-            expectedRule.RootCondition.Properties[ConditionNodeProperties.CompilationProperties.IsCompiledKey] = true;
-
-            var updateRuleArgs = new UpdateRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new UpdateRuleDelegate((_) =>
+            await middleware.HandleUpdateRuleAsync(args, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
             });
 
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            await compilationRulesSourceMiddleware.HandleUpdateRuleAsync(updateRuleArgs, nextDelegate);
-
             // Assert
             nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-        }
-
-        [Fact]
-        public async Task HandleUpdateRuleAsync_GivenRuleWithoutConditionsAndNextDelegate_IgnoresAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: false);
-            var expectedRule = ruleResult.Rule;
-
-            var updateRuleArgs = new UpdateRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new UpdateRuleDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask();
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            await compilationRulesSourceMiddleware.HandleUpdateRuleAsync(updateRuleArgs, nextDelegate);
-
-            // Assert
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
-        }
-
-        [Fact]
-        public async Task HandleUpdateRuleAsync_GivenRuleWithUncompiledConditionAndNextDelegate_CompilesAndProceedsToNextDelegate()
-        {
-            // Arrange
-            var ruleResult = CreateTestRule(withCondition: true);
-            var expectedRule = ruleResult.Rule;
-
-            var updateRuleArgs = new UpdateRuleArgs
-            {
-                Rule = expectedRule,
-            };
-
-            var nextDelegateWasInvoked = false;
-            var nextDelegate = new UpdateRuleDelegate((_) =>
-            {
-                nextDelegateWasInvoked = true;
-                return new ValueTask();
-            });
-
-            Expression<Func<IDictionary<string, Operand>, bool>> expectedExpression = (_) => true;
-
-            var ruleConditionsExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
-            Mock.Get(ruleConditionsExpressionBuilder)
-                .Setup(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()))
-                .Returns(expectedExpression);
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-
-            var compilationRulesSourceMiddleware = new CompilationRulesSourceMiddleware(
-                ruleConditionsExpressionBuilder,
-                rulesDataSource);
-
-            // Act
-            await compilationRulesSourceMiddleware.HandleUpdateRuleAsync(updateRuleArgs, nextDelegate);
-
-            // Assert
-            expectedRule.RootCondition.Properties.Should().HaveCount(3);
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.IsCompiledKey)
-                .WhoseValue.Should().Be(true);
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            expectedRule.RootCondition.Properties.Should().ContainKey(ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey)
-                .WhoseValue.Should().BeOfType<Func<IDictionary<string, Operand>, bool>>();
-            nextDelegateWasInvoked.Should().BeTrue();
-
-            Mock.VerifyAll(
-                Mock.Get(ruleConditionsExpressionBuilder));
+            rule.RootCondition!.Properties.Should().BeEmpty();
+            this.VerifyCompiledOnce();
         }
 
         private static RuleBuilderResult<RulesetNames, ConditionNames> CreateTestRule(bool withCondition)
@@ -620,6 +176,14 @@ namespace Regulae.Tests.Evaluation.Compiled
             }
 
             return ruleBuilder.Build();
+        }
+
+        private void VerifyCompiledOnce()
+        {
+            Mock.Get(this.ruleConditionsExpressionBuilder)
+                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), MatchModes.Exact), Times.Once());
+            Mock.Get(this.ruleConditionsExpressionBuilder)
+                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), MatchModes.Search), Times.Once());
         }
     }
 }

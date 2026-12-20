@@ -1,29 +1,21 @@
 namespace Regulae.Evaluation.Compiled
 {
     using System;
-    using System.Collections.Frozen;
     using System.Collections.Generic;
     using Regulae;
-    using Regulae.Core;
     using Regulae.Evaluation;
 
     internal sealed class CompiledConditionsEvalEngine : IConditionsEvalEngine
     {
-        private static readonly FrozenDictionary<MatchModes, string> compiledDelegateKeyByMatchMode = new Dictionary<MatchModes, string>
-        {
-            { MatchModes.Search, ConditionNodeProperties.CompilationProperties.CompiledSearchDelegateKey },
-            { MatchModes.Exact, ConditionNodeProperties.CompilationProperties.CompiledMatchDelegateKey },
-        }.ToFrozenDictionary();
-
+        private readonly CompiledConditionsCache compiledConditionsCache;
         private readonly IConditionsTreeAnalyzer conditionsTreeAnalyzer;
-        private readonly RulesEngineOptions rulesEngineOptions;
 
         public CompiledConditionsEvalEngine(
             IConditionsTreeAnalyzer conditionsTreeAnalyzer,
-            RulesEngineOptions rulesEngineOptions)
+            CompiledConditionsCache compiledConditionsCache)
         {
             this.conditionsTreeAnalyzer = conditionsTreeAnalyzer;
-            this.rulesEngineOptions = rulesEngineOptions;
+            this.compiledConditionsCache = compiledConditionsCache;
         }
 
         public bool Eval(IConditionNode conditionNode, IDictionary<string, Operand> conditions, EvaluationOptions evaluationOptions)
@@ -33,17 +25,16 @@ namespace Regulae.Evaluation.Compiled
                 return false;
             }
 
-            if (!compiledDelegateKeyByMatchMode.TryGetValue(evaluationOptions.MatchMode, out var key))
-            {
-                throw new NotSupportedException($"Match mode '{evaluationOptions.MatchMode}' is not supported.");
-            }
+            var compiledConditions = this.compiledConditionsCache.GetOrCompile(conditionNode);
 
-            if (!conditionNode.Properties.TryGetValue(key, out var conditionFuncAux))
+            var conditionFunc = evaluationOptions.MatchMode switch
             {
-                throw new ArgumentException("Condition node does not contain compiled information.", nameof(conditionNode));
-            }
+                MatchModes.Exact => compiledConditions.MatchDelegate,
+                MatchModes.Search => compiledConditions.SearchDelegate,
+                _ => throw new NotSupportedException($"Match mode '{evaluationOptions.MatchMode}' is not supported."),
+            };
 
-            return ((Func<IDictionary<string, Operand>, bool>)conditionFuncAux)(conditions);
+            return conditionFunc(conditions);
         }
     }
 }

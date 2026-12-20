@@ -4,10 +4,12 @@ namespace Regulae.Core
     {
         internal static class CompilationProperties
         {
-            public static string CompiledMatchDelegateKey => $"{Prefix}_compiledMatchDelegate";
-            public static string CompiledSearchDelegateKey => $"{Prefix}_compiledSearchDelegate";
-            public static string IsCompiledKey => $"{Prefix}_isCompiled";
-            public static string Prefix => "_compilation";
+            /// <summary>
+            /// The prefix of condition node properties once used to keep compiled conditions.
+            /// Compiled conditions are no longer kept in properties, but rules created by older
+            /// versions may still carry such properties, so data sources filter them out.
+            /// </summary>
+            public const string Prefix = "_compilation";
         }
     }
 }
