@@ -7,7 +7,8 @@
 @rendermode InteractiveServer
 @inject WebUIOptions Options
 @inject ProtectedSessionStorage Storage
-@inject IRulesEngineInstanceProvider RulesEngineInstanceProvider
+@inject WebUIAuthorizationContext AuthorizationContext
+@inject NavigationManager NavigationManager
 
 <PageTitle>@(this.Options.DocumentTitle) - Instance</PageTitle>
 
@@ -16,6 +17,11 @@
 @if (this.instanceId == Guid.Empty)
 {
     <p>Loading... Please wait.</p>
+}
+else if (!this.canViewOptions)
+{
+    <p>Name: @(this.instanceName)</p>
+    <AccessDenied Message="You don't have permission to see this instance's options." />
 }
 else
 {
@@ -67,8 +73,10 @@ else
 
 
 @code {
+    private bool canViewOptions;
     private Guid instanceId;
     private RulesEngineInstanceViewModel instance;
+    private string instanceName;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -77,8 +85,22 @@ else
             var instanceIdResult = await Storage.GetAsync<Guid>(WebUIConstants.SelectedInstanceStorageKey);
             if (instanceIdResult.Success)
             {
+                var instance = await this.AuthorizationContext.GetInstanceAsync(instanceIdResult.Value);
+                if (instance is null)
+                {
+                    this.NavigationManager.NavigateTo("regulae-ui/instance-selection");
+                    return;
+                }
+
+                this.instanceName = instance.Name;
+                this.canViewOptions = await instance.IsAllowedAsync(WebUIActions.InstanceViewOptions);
                 this.instanceId = instanceIdResult.Value;
-                var instance = this.RulesEngineInstanceProvider.GetInstance(instanceId);
+                if (!this.canViewOptions)
+                {
+                    this.StateHasChanged();
+                    return;
+                }
+
                 this.instance = new RulesEngineInstanceViewModel
                 {
                     Id = instance.Id,

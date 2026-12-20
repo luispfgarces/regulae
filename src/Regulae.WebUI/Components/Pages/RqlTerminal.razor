@@ -11,14 +11,20 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject WebUIOptions Options
-@inject IRulesEngineInstanceProvider RulesEngineInstanceProvider
+@inject WebUIAuthorizationContext AuthorizationContext
+@inject NavigationManager NavigationManager
 @inject ProtectedSessionStorage Storage
 
 <PageTitle>@(this.Options.DocumentTitle) - RQL Terminal</PageTitle>
 
 <h2>RQL Terminal</h2>
 
-<div class="w-100" onclick="window.rqlTerminal.prompt.focus()">
+@if (this.accessDenied)
+{
+    <AccessDenied Message="You don't have permission to use RQL on this instance." />
+}
+
+<div class="w-100" style="@(this.accessDenied ? "display: none;" : null)" onclick="window.rqlTerminal.prompt.focus()">
     <div class="terminal p-2 bg-dark rounded shadow-sm d-flex flex-column-reverse overflow-auto">
         <div class="terminal-text text-bg-dark d-flex align-items-center">
             <span id="commandInputLabel" class="pe-2 align-middle">></span>
@@ -57,6 +63,7 @@
 
 @code {
     private static readonly string tab = new string(' ', 4);
+    private bool accessDenied;
     private string commandInput;
     private IJSObjectReference module;
     private Queue<TerminalOutputLineViewModel> outputQueue;
@@ -78,9 +85,22 @@
             var instanceIdResult = await this.Storage.GetAsync<Guid>(WebUIConstants.SelectedInstanceStorageKey);
             if (instanceIdResult.Success)
             {
-                var instanceId = instanceIdResult.Value;
-                var rulesEngineInstance = this.RulesEngineInstanceProvider.GetInstance(instanceId);
-                this.rqlEngine = rulesEngineInstance.RulesEngine.GetRqlEngine();
+                var rulesEngineInstance = await this.AuthorizationContext.GetInstanceAsync(instanceIdResult.Value);
+                if (rulesEngineInstance is null)
+                {
+                    this.NavigationManager.NavigateTo("regulae-ui/instance-selection");
+                    return;
+                }
+
+                if (await rulesEngineInstance.IsAllowedAsync(WebUIActions.RqlUse))
+                {
+                    this.rqlEngine = rulesEngineInstance.CreateRqlEngine();
+                }
+                else
+                {
+                    this.accessDenied = true;
+                }
+
                 this.StateHasChanged();
             }
         }
@@ -94,7 +114,7 @@
     private async Task OnCommandInputKeyUpAsync(KeyboardEventArgs args)
     {
         string[] executeKeys = new string[] { "Enter", "NumpadEnter" };
-        if (executeKeys.Contains(args.Key) && !string.IsNullOrWhiteSpace(this.commandInput))
+        if (this.rqlEngine is not null && executeKeys.Contains(args.Key) && !string.IsNullOrWhiteSpace(this.commandInput))
         {
             await ExecuteAsync(this.rqlEngine, this.commandInput);
             this.commandInput = string.Empty;
@@ -120,6 +140,11 @@
     [JSInvokable("getAssistSuggestions")]
     public async Task<IEnumerable<string>> GetAssistSuggestionsAsync(string rql, uint line, uint column)
     {
+        if (this.rqlEngine is null)
+        {
+            return Array.Empty<string>();
+        }
+
         var assistSuggestions = await this.rqlEngine.ProvideAssistSuggestionsAsync(rql, RqlSourcePosition.From(line, column));
         return assistSuggestions.Select(a => a.Lexeme).ToArray();
     }

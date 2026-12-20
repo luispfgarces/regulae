@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @inject NavigationManager NavigationManager
 @inject ProtectedSessionStorage Storage
+@inject WebUIAuthorizationContext AuthorizationContext
 
 <input type="checkbox" title="Navigation menu" class="navbar-toggler" />
 
@@ -26,11 +27,14 @@
             </NavLink>
         </div>
 
-        <div class="nav-item">
-            <NavLink class="nav-link" href="regulae-ui/rql-terminal">
-                <span class="px-3"><Icon Name="IconName.Code" /> RQL Terminal</span>
-            </NavLink>
-        </div>
+        @if (this.shouldRenderRqlTerminalLink)
+        {
+            <div class="nav-item">
+                <NavLink class="nav-link" href="regulae-ui/rql-terminal">
+                    <span class="px-3"><Icon Name="IconName.Code" /> RQL Terminal</span>
+                </NavLink>
+            </div>
+        }
 
         @if (this.shouldRenderSwitchInstanceLink)
         {
@@ -44,6 +48,7 @@
 </div>
 
 @code {
+    private bool shouldRenderRqlTerminalLink = true;
     private bool shouldRenderSwitchInstanceLink = true;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -54,6 +59,13 @@
             if (!instanceIdResult.Success || instanceIdResult.Value == Guid.Empty)
             {
                 this.NavigationManager.NavigateTo("/regulae-ui/instance-selection");
+            }
+            else
+            {
+                // Hiding links is cosmetic; every page checks permissions again.
+                var instance = await this.AuthorizationContext.GetInstanceAsync(instanceIdResult.Value);
+                this.shouldRenderRqlTerminalLink = instance is not null && await instance.IsAllowedAsync(WebUIActions.RqlUse);
+                this.StateHasChanged();
             }
 
             var isUniqueInstanceResult = await this.Storage.GetAsync<bool>(WebUIConstants.IsUniqueInstanceStorageKey);

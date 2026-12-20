@@ -1,0 +1,11 @@
+@attribute [ExcludeFromCodeCoverage]
+
+<Alert Color="AlertColor.Warning">
+    <Icon Name="IconName.ShieldLockFill" Class="me-2" />
+    <b>Access denied.</b> @(this.Message)
+</Alert>
+
+@code {
+    [Parameter]
+    public string Message { get; set; } = "You don't have permission to see this page.";
+}

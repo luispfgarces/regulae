@@ -6,7 +6,7 @@ namespace Regulae.WebUI.ViewModels
     [ExcludeFromCodeCoverage]
     internal sealed class RulesetViewModel
     {
-        public int ActiveRulesCount { get; set; }
+        public int? ActiveRulesCount { get; set; }
 
         public Guid Id { get; set; }
 
@@ -14,6 +14,6 @@ namespace Regulae.WebUI.ViewModels
 
         public int Number { get; set; }
 
-        public int TotalRulesCount { get; set; }
+        public int? TotalRulesCount { get; set; }
     }
 }

@@ -7,7 +7,7 @@
 @inject WebUIOptions Options
 @inject ProtectedSessionStorage Storage
 @inject NavigationManager NavigationManager
-@inject IRulesEngineInstanceProvider RulesEngineInstanceProvider
+@inject WebUIAuthorizationContext AuthorizationContext
 
 <PageTitle>@(this.Options.DocumentTitle) - Rulesets</PageTitle>
 
@@ -41,10 +41,10 @@
                     @(context.Name)
                 </GridColumn>
                 <GridColumn TItem="RulesetViewModel" HeaderText="Active Rules" PropertyName="ActiveRulesCount" SortKeySelector="item => item.ActiveRulesCount">
-                    @(context.ActiveRulesCount)
+                    @(context.ActiveRulesCount?.ToString() ?? "-")
                 </GridColumn>
                 <GridColumn TItem="RulesetViewModel" HeaderText="Total Rules" PropertyName="TotalRulesCount" SortKeySelector="item => item.TotalRulesCount">
-                    @(context.TotalRulesCount)
+                    @(context.TotalRulesCount?.ToString() ?? "-")
                 </GridColumn>
                 <GridColumn TItem="RulesetViewModel" HeaderText="Rules" PropertyName="Id" Filterable="false">
                     <Button value="@(context.Id)"
@@ -64,6 +64,7 @@
 
 @code {
     private const int DefaultPageSize = 5;
+    private AuthorizedRulesEngineInstance instance;
     private Guid instanceId;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -73,6 +74,13 @@
             var instanceIdResult = await this.Storage.GetAsync<Guid>(WebUIConstants.SelectedInstanceStorageKey);
             if (instanceIdResult.Success)
             {
+                this.instance = await this.AuthorizationContext.GetInstanceAsync(instanceIdResult.Value);
+                if (this.instance is null)
+                {
+                    this.NavigationManager.NavigateTo("regulae-ui/instance-selection");
+                    return;
+                }
+
                 this.instanceId = instanceIdResult.Value;
                 this.StateHasChanged();
             }
@@ -81,8 +89,7 @@
 
     private async Task<GridDataProviderResult<RulesetViewModel>> LoadRulesetsAsync(GridDataProviderRequest<RulesetViewModel> request)
     {
-        var instance = this.RulesEngineInstanceProvider.GetInstance(instanceId);
-        var rulesets = await instance.RulesEngine.GetRulesetsAsync();
+        var rulesets = await this.instance.RulesEngine.GetRulesetsAsync();
         var number = 1;
         var rulesetViewModels = rulesets.OrderBy(r => r.Key).Select(r => new RulesetViewModel
         {
@@ -93,7 +100,12 @@
 
         foreach (var ruleset in rulesetViewModels)
         {
-            var rules = await instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(
+            if (!await this.instance.IsAllowedAsync(WebUIActions.RulesRead, ruleset.Name))
+            {
+                continue;
+            }
+
+            var rules = await this.instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(
                 ruleset.Name,
                 DateTime.MinValue,
                 DateTime.MaxValue));
