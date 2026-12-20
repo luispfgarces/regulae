@@ -121,7 +121,7 @@ namespace Regulae.Rql.IntegrationTests.Authorization
         {
             // Arrange
             var authorizer = new StubAuthorizer();
-            authorizer.Denied.Add((RqlOperations.ReadConditions, OpenRuleset));
+            authorizer.Denied.Add((RulesEngineOperations.ReadUniqueConditions, OpenRuleset));
             using var rqlEngine = await CreateRqlEngineAsync(authorizer);
             using var openRqlEngine = await CreateRqlEngineAsync(new StubAuthorizer());
             var rql = $"match one rule for \"{OpenRuleset}\" on $2024-06-01Z$ when {{ @";
@@ -136,7 +136,7 @@ namespace Regulae.Rql.IntegrationTests.Authorization
             denied.Should().BeEmpty();
         }
 
-        private static async Task<IRqlEngine> CreateRqlEngineAsync(IRqlAuthorizer? authorizer)
+        private static async Task<IRqlEngine> CreateRqlEngineAsync(IRulesEngineAuthorizer? authorizer)
         {
             var rulesEngine = await CreateRulesEngineAsync();
             return rulesEngine.GetRqlEngine(new RqlOptions { Authorizer = authorizer! });
@@ -166,18 +166,18 @@ namespace Regulae.Rql.IntegrationTests.Authorization
             return rulesEngine;
         }
 
-        private sealed class StubAuthorizer : IRqlAuthorizer
+        private sealed class StubAuthorizer : IRulesEngineAuthorizer
         {
-            public HashSet<(RqlOperations, string)> Denied { get; } = new()
+            public HashSet<(RulesEngineOperations, string)> Denied { get; } = new()
             {
-                (RqlOperations.ListRuleset, HiddenRuleset),
-                (RqlOperations.MatchRules, HiddenRuleset),
-                (RqlOperations.SearchRules, HiddenRuleset),
-                (RqlOperations.ReadConditions, HiddenRuleset),
-                (RqlOperations.SearchRules, MatchOnlyRuleset),
+                (RulesEngineOperations.ListRulesets, HiddenRuleset),
+                (RulesEngineOperations.MatchRules, HiddenRuleset),
+                (RulesEngineOperations.SearchRules, HiddenRuleset),
+                (RulesEngineOperations.ReadUniqueConditions, HiddenRuleset),
+                (RulesEngineOperations.SearchRules, MatchOnlyRuleset),
             };
 
-            public ValueTask<bool> IsAuthorizedAsync(RqlOperations operation, string ruleset)
+            public ValueTask<bool> IsAuthorizedAsync(RulesEngineOperations operation, string ruleset)
                 => new(!this.Denied.Contains((operation, ruleset)));
         }
     }

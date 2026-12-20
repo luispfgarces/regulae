@@ -16,7 +16,7 @@ namespace Regulae.Rql.Pipeline.Interpret
 
     internal class Interpreter : IInterpreter, IExpressionVisitor<Task<IRuntimeValue>>, ISegmentVisitor<Task<object>>, IStatementVisitor<Task<IResult>>
     {
-        private readonly IRqlAuthorizer authorizer;
+        private readonly IRulesEngineAuthorizer authorizer;
         private readonly IReverseRqlBuilder reverseRqlBuilder;
         private readonly IRuntime runtime;
         private static readonly Dictionary<TokenType, RqlOperators> tokenToRqlOperatorMappings = new()
@@ -41,7 +41,7 @@ namespace Regulae.Rql.Pipeline.Interpret
         public Interpreter(
             IRuntime runtime,
             IReverseRqlBuilder reverseRqlBuilder,
-            IRqlAuthorizer authorizer = null)
+            IRulesEngineAuthorizer authorizer = null)
         {
             this.runtime = runtime;
             this.reverseRqlBuilder = reverseRqlBuilder;
@@ -169,7 +169,7 @@ namespace Regulae.Rql.Pipeline.Interpret
                 var matchCardinality = string.Equals(cardinality.Value, "ONE", StringComparison.OrdinalIgnoreCase)
                     ? MatchCardinality.One
                     : MatchCardinality.All;
-                await this.EnsureAuthorizedAsync(RqlOperations.MatchRules, ruleset.Value, "match rules on", matchExpression).ConfigureAwait(false);
+                await this.EnsureAuthorizedAsync(RulesEngineOperations.MatchRules, ruleset.Value, "match rules on", matchExpression).ConfigureAwait(false);
                 var matchRulesArgs = new MatchRulesArgs
                 {
                     Conditions = conditions,
@@ -282,7 +282,7 @@ namespace Regulae.Rql.Pipeline.Interpret
                     throw this.CreateInterpreterException($"The ruleset '{rulesetName}' was not found", rulesetSegment);
                 }
             }
-            else if (!exists || !await this.authorizer.IsAuthorizedAsync(RqlOperations.ListRuleset, rulesetName).ConfigureAwait(false))
+            else if (!exists || !await this.authorizer.IsAuthorizedAsync(RulesEngineOperations.ListRulesets, rulesetName).ConfigureAwait(false))
             {
                 // Same message for missing and hidden rulesets, so that existence is not revealed.
                 throw this.CreateInterpreterException($"The ruleset '{rulesetName}' was not found or you don't have permission to see it", rulesetSegment);
@@ -298,7 +298,7 @@ namespace Regulae.Rql.Pipeline.Interpret
                 var ruleset = (RqlString)await searchExpression.Ruleset.Accept(this).ConfigureAwait(false);
                 (var sinceDate, var untilDate) = (Tuple<RqlDate, RqlDate>)await searchExpression.DatesInterval.Accept(this).ConfigureAwait(false);
                 var conditions = (IDictionary<string, object>)await searchExpression.InputConditions.Accept(this).ConfigureAwait(false);
-                await this.EnsureAuthorizedAsync(RqlOperations.SearchRules, ruleset.Value, "search rules on", searchExpression).ConfigureAwait(false);
+                await this.EnsureAuthorizedAsync(RulesEngineOperations.SearchRules, ruleset.Value, "search rules on", searchExpression).ConfigureAwait(false);
                 var searchRulesArgs = new SearchRulesArgs
                 {
                     Conditions = conditions ?? new Dictionary<string, object>(StringComparer.Ordinal),
@@ -346,7 +346,7 @@ namespace Regulae.Rql.Pipeline.Interpret
             return this.CreateInterpreterException(new[] { error }, astElement);
         }
 
-        private async Task EnsureAuthorizedAsync(RqlOperations operation, string ruleset, string operationDescription, IAstElement astElement)
+        private async Task EnsureAuthorizedAsync(RulesEngineOperations operation, string ruleset, string operationDescription, IAstElement astElement)
         {
             if (this.authorizer is not null && !await this.authorizer.IsAuthorizedAsync(operation, ruleset).ConfigureAwait(false))
             {
