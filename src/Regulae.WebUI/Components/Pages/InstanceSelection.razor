@@ -5,7 +5,7 @@
 @rendermode InteractiveServer
 @layout Regulae.WebUI.Components.Layout.SimpleLayout
 @inject WebUIOptions Options
-@inject IRulesEngineInstanceProvider RulesEngineInstanceProvider
+@inject WebUIAuthorizationContext AuthorizationContext
 @inject ProtectedSessionStorage Storage
 @inject NavigationManager NavigationManager
 
@@ -14,7 +14,11 @@
 <h2>Select a rules engine instance</h2>
 
 <div class="d-flex flex-wrap">
-    @if (this.allInstances is not null)
+    @if (this.allInstances is not null && this.allInstances.Count == 0)
+    {
+        <AccessDenied Message="You don't have permission to see any rules engine instance." />
+    }
+    else if (this.allInstances is not null)
     {
         foreach (var instance in this.allInstances)
         {
@@ -31,11 +35,11 @@
 </div>
 
 @code {
-    private IEnumerable<RulesEngineInstance> allInstances;
+    private IReadOnlyList<AuthorizedRulesEngineInstance> allInstances;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && this.allInstances.Count() == 1)
+        if (firstRender && this.allInstances?.Count == 1)
         {
             var instance = this.allInstances.First();
             await this.Storage.SetAsync(WebUIConstants.SelectedInstanceStorageKey, instance.Id);
@@ -45,16 +49,16 @@
         }
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        this.allInstances = this.RulesEngineInstanceProvider.GetAllInstances();
+        this.allInstances = await this.AuthorizationContext.GetInstancesAsync();
     }
 
     private async Task SelectInstanceAsync(Guid instanceId)
     {
         if (instanceId != Guid.Empty)
         {
-            var instance = this.RulesEngineInstanceProvider.GetInstance(instanceId);
+            var instance = await this.AuthorizationContext.GetInstanceAsync(instanceId);
             if (instance is not null)
             {
                 await this.Storage.SetAsync(WebUIConstants.SelectedInstanceStorageKey, instanceId);
