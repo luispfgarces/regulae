@@ -28,7 +28,7 @@ namespace Regulae.WebUI.Tests.Authorization
         [InlineData("Rules")]
         [InlineData("")]
         [InlineData(null)]
-        public void TryParse_GivenUnknownName_ReturnsFalse(string? name)
+        public void TryParse_GivenUnknownName_ReturnsFalse(string name)
         {
             // Act
             var parsed = WebUIActionNames.TryParse(name!, out var actual);
