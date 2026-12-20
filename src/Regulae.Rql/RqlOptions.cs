@@ -13,7 +13,7 @@ namespace Regulae.Rql
         /// engine. When not set, every operation is allowed.
         /// </summary>
         /// <value>The authorizer.</value>
-        public IRqlAuthorizer Authorizer { get; set; }
+        public IRulesEngineAuthorizer Authorizer { get; set; }
 
         /// <summary>
         /// Gets or sets the output writer.

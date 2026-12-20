@@ -13,10 +13,10 @@ namespace Regulae.Rql.Pipeline.Assist
     internal class AssistEngine : IAssistEngine
     {
         private static readonly Regex suggestionBeginCharRegex = new Regex("^[a-zA-Z@].*$", RegexOptions.None, TimeSpan.FromSeconds(1));
-        private readonly IRqlAuthorizer authorizer;
+        private readonly IRulesEngineAuthorizer authorizer;
         private readonly IRuntime runtime;
 
-        public AssistEngine(IRuntime runtime, IRqlAuthorizer authorizer = null)
+        public AssistEngine(IRuntime runtime, IRulesEngineAuthorizer authorizer = null)
         {
             this.runtime = runtime;
             this.authorizer = authorizer;

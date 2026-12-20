@@ -14,12 +14,12 @@ namespace Regulae.Rql.Pipeline.Assist
 
     internal class AssistAstWalker : IExpressionVisitor<Task<IAssistSuggestion[]>>, ISegmentVisitor<Task<IAssistSuggestion[]>>, IStatementVisitor<Task<IAssistSuggestion[]>>
     {
-        private readonly IRqlAuthorizer authorizer;
+        private readonly IRulesEngineAuthorizer authorizer;
         private readonly RqlSourcePosition position;
         private readonly IRuntime runtime;
         private readonly Dictionary<string, object> storedContext;
 
-        private AssistAstWalker(IRuntime runtime, RqlSourcePosition position, IRqlAuthorizer authorizer)
+        private AssistAstWalker(IRuntime runtime, RqlSourcePosition position, IRulesEngineAuthorizer authorizer)
         {
             this.runtime = runtime;
             this.authorizer = authorizer;
@@ -27,7 +27,7 @@ namespace Regulae.Rql.Pipeline.Assist
             this.storedContext = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         }
 
-        public static AssistAstWalker Create(IRuntime runtime, RqlSourcePosition position, IRqlAuthorizer authorizer = null)
+        public static AssistAstWalker Create(IRuntime runtime, RqlSourcePosition position, IRulesEngineAuthorizer authorizer = null)
             => new AssistAstWalker(runtime, position, authorizer);
 
         public async Task<IAssistSuggestion[]> ProvideAssistSuggestionsAsync(IReadOnlyList<Statement> statements)
@@ -257,7 +257,7 @@ namespace Regulae.Rql.Pipeline.Assist
 
                 if (dateEnd != DateTime.MinValue)
                 {
-                    if (!await this.IsAuthorizedAsync(RqlOperations.ReadConditions, (string)rulesetName).ConfigureAwait(false))
+                    if (!await this.IsAuthorizedAsync(RulesEngineOperations.ReadUniqueConditions, (string)rulesetName).ConfigureAwait(false))
                     {
                         return EmptyAssistSuggestions();
                     }
@@ -291,7 +291,7 @@ namespace Regulae.Rql.Pipeline.Assist
                 foreach (var ruleset in rulesets.Value)
                 {
                     var name = ruleset.Unwrap<RqlRuleset>().Value.Name;
-                    if (await this.IsAuthorizedAsync(RqlOperations.ListRuleset, name).ConfigureAwait(false))
+                    if (await this.IsAuthorizedAsync(RulesEngineOperations.ListRulesets, name).ConfigureAwait(false))
                     {
                         rulesetNames.Add(@$"""{name}""");
                     }
@@ -345,7 +345,7 @@ namespace Regulae.Rql.Pipeline.Assist
         public async Task<IAssistSuggestion[]> VisitUnaryExpression(UnaryExpression expression)
             => await expression.Right.Accept(this).ConfigureAwait(false);
 
-        private ValueTask<bool> IsAuthorizedAsync(RqlOperations operation, string ruleset)
+        private ValueTask<bool> IsAuthorizedAsync(RulesEngineOperations operation, string ruleset)
             => this.authorizer is null ? new ValueTask<bool>(true) : this.authorizer.IsAuthorizedAsync(operation, ruleset);
 
         private static IAssistSuggestion[] EmptyAssistSuggestions() => [];
