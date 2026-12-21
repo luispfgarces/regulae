@@ -177,8 +177,8 @@ namespace Regulae.Rql.IntegrationTests.Authorization
                 (RulesEngineOperations.SearchRules, MatchOnlyRuleset),
             };
 
-            public ValueTask<bool> IsAuthorizedAsync(RulesEngineOperations operation, string ruleset)
-                => new(!this.Denied.Contains((operation, ruleset)));
+            public ValueTask<bool> IsAuthorizedAsync(RulesEngineAuthorizationContext context)
+                => new(!this.Denied.Contains((context.Operation, context.Ruleset)));
         }
     }
 }

@@ -1,6 +1,5 @@
 namespace Regulae.WebUI.Authorization
 {
-    using System.Security.Claims;
     using System.Threading.Tasks;
 
     /// <summary>
@@ -11,7 +10,7 @@ namespace Regulae.WebUI.Authorization
     {
         public static AllowAllPermissionProvider Instance { get; } = new AllowAllPermissionProvider();
 
-        public ValueTask<WebUIActions> GetAllowedActionsAsync(ClaimsPrincipal user, string instance, string ruleset)
+        public ValueTask<WebUIActions> GetAllowedActionsAsync(WebUIPermissionContext context)
             => new(WebUIActions.All);
     }
 }

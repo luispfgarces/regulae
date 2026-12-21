@@ -22,8 +22,8 @@ namespace Regulae.WebUI.Tests.Authorization
             var provider = CreateProvider(o => o.Grant(g => g.ToRole("rules-admin").OnInstances("*").OnRulesets("*").AllowAll()));
 
             // Act
-            var admin = await provider.GetAllowedActionsAsync(User("alice", roles: ["rules-admin"]), "Pricing", "Discounts");
-            var other = await provider.GetAllowedActionsAsync(User("bob"), "Pricing", "Discounts");
+            var admin = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("alice", roles: ["rules-admin"]), "Pricing", "Discounts"));
+            var other = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("bob"), "Pricing", "Discounts"));
 
             // Assert
             admin.Should().Be(WebUIActions.All);
@@ -38,9 +38,9 @@ namespace Regulae.WebUI.Tests.Authorization
             var user = User("carol", claims: [new Claim("groups", "pricing")]);
 
             // Act
-            var discounts = await provider.GetAllowedActionsAsync(user, "Pricing", "DiscountsEurope");
-            var taxes = await provider.GetAllowedActionsAsync(user, "Pricing", "Taxes");
-            var otherInstance = await provider.GetAllowedActionsAsync(user, "Billing", "DiscountsEurope");
+            var discounts = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(user, "Pricing", "DiscountsEurope"));
+            var taxes = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(user, "Pricing", "Taxes"));
+            var otherInstance = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(user, "Billing", "DiscountsEurope"));
 
             // Assert
             discounts.Should().Be(WebUIActions.ReadOnly | WebUIActions.RulesExport);
@@ -55,7 +55,7 @@ namespace Regulae.WebUI.Tests.Authorization
             var provider = CreateProvider(o => o.Grant(g => g.ToAuthenticatedUsers().OnInstances("*").OnRulesets("*").Allow(WebUIActions.ReadOnly)));
 
             // Act
-            var actual = await provider.GetAllowedActionsAsync(User("dave"), "Pricing", ruleset: null!);
+            var actual = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("dave"), "Pricing", null));
 
             // Assert
             actual.Should().Be(WebUIActions.InstanceView | WebUIActions.RqlUse);
@@ -70,7 +70,7 @@ namespace Regulae.WebUI.Tests.Authorization
                 .Grant(g => g.ToUser("Erin@Example.com").OnInstances("Pricing").OnRulesets("Discounts").Allow(WebUIActions.RulesMatch)));
 
             // Act
-            var actual = await provider.GetAllowedActionsAsync(User("erin@example.com"), "Pricing", "Discounts");
+            var actual = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("erin@example.com"), "Pricing", "Discounts"));
 
             // Assert
             actual.Should().Be(WebUIActions.InstanceView | WebUIActions.RulesetsList | WebUIActions.RulesMatch);
@@ -83,8 +83,8 @@ namespace Regulae.WebUI.Tests.Authorization
             var provider = CreateProvider(o => o.Grant(g => g.ToAnonymousUsers().OnInstances("*").OnRulesets("*").Allow(WebUIActions.InstanceView | WebUIActions.RulesetsList)));
 
             // Act
-            var anonymous = await provider.GetAllowedActionsAsync(Anonymous, "Pricing", "Discounts");
-            var signedIn = await provider.GetAllowedActionsAsync(User("frank"), "Pricing", "Discounts");
+            var anonymous = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(Anonymous, "Pricing", "Discounts"));
+            var signedIn = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("frank"), "Pricing", "Discounts"));
 
             // Assert
             anonymous.Should().Be(WebUIActions.InstanceView | WebUIActions.RulesetsList);
@@ -101,7 +101,7 @@ namespace Regulae.WebUI.Tests.Authorization
             var unauthenticated = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "ivan"), new Claim("groups", "pricing")]));
 
             // Act
-            var actual = await provider.GetAllowedActionsAsync(unauthenticated, "Pricing", "Discounts");
+            var actual = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(unauthenticated, "Pricing", "Discounts"));
 
             // Assert
             actual.Should().Be(WebUIActions.None);
@@ -115,9 +115,9 @@ namespace Regulae.WebUI.Tests.Authorization
             var user = User("gina");
 
             // Act
-            var match = await provider.IsAllowedAsync(user, WebUIActions.RulesMatch, "Pricing", "Discounts");
-            var matchAndExport = await provider.IsAllowedAsync(user, WebUIActions.RulesMatch | WebUIActions.RulesExport, "Pricing", "Discounts");
-            var none = await provider.IsAllowedAsync(user, WebUIActions.None, "Pricing", "Discounts");
+            var match = await provider.IsAllowedAsync(new WebUIPermissionContext(user, "Pricing", "Discounts"), WebUIActions.RulesMatch);
+            var matchAndExport = await provider.IsAllowedAsync(new WebUIPermissionContext(user, "Pricing", "Discounts"), WebUIActions.RulesMatch | WebUIActions.RulesExport);
+            var none = await provider.IsAllowedAsync(new WebUIPermissionContext(user, "Pricing", "Discounts"), WebUIActions.None);
 
             // Assert
             match.Should().BeTrue();
@@ -170,7 +170,7 @@ namespace Regulae.WebUI.Tests.Authorization
             var provider = new GrantsPermissionProvider(options);
 
             // Act
-            var actual = await provider.GetAllowedActionsAsync(User("hugo", claims: [new Claim("groups", "pricing")]), "Pricing", "Discounts");
+            var actual = await provider.GetAllowedActionsAsync(new WebUIPermissionContext(User("hugo", claims: [new Claim("groups", "pricing")]), "Pricing", "Discounts"));
 
             // Assert
             options.Grants.Should().HaveCount(2);

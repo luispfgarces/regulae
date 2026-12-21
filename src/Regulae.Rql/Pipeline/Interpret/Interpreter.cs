@@ -282,7 +282,7 @@ namespace Regulae.Rql.Pipeline.Interpret
                     throw this.CreateInterpreterException($"The ruleset '{rulesetName}' was not found", rulesetSegment);
                 }
             }
-            else if (!exists || !await this.authorizer.IsAuthorizedAsync(RulesEngineOperations.ListRulesets, rulesetName).ConfigureAwait(false))
+            else if (!exists || !await this.authorizer.IsAuthorizedAsync(new RulesEngineAuthorizationContext(RulesEngineOperations.ListRulesets, rulesetName)).ConfigureAwait(false))
             {
                 // Same message for missing and hidden rulesets, so that existence is not revealed.
                 throw this.CreateInterpreterException($"The ruleset '{rulesetName}' was not found or you don't have permission to see it", rulesetSegment);
@@ -348,7 +348,7 @@ namespace Regulae.Rql.Pipeline.Interpret
 
         private async Task EnsureAuthorizedAsync(RulesEngineOperations operation, string ruleset, string operationDescription, IAstElement astElement)
         {
-            if (this.authorizer is not null && !await this.authorizer.IsAuthorizedAsync(operation, ruleset).ConfigureAwait(false))
+            if (this.authorizer is not null && !await this.authorizer.IsAuthorizedAsync(new RulesEngineAuthorizationContext(operation, ruleset)).ConfigureAwait(false))
             {
                 throw this.CreateInterpreterException($"Access denied: you don't have permission to {operationDescription} ruleset '{ruleset}'", astElement);
             }

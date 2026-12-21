@@ -1,6 +1,5 @@
 namespace Regulae.WebUI.Authorization
 {
-    using System.Security.Claims;
     using System.Threading.Tasks;
 
     /// <summary>
@@ -12,12 +11,8 @@ namespace Regulae.WebUI.Authorization
         /// <summary>
         /// Gets the actions allowed for the user on a rules engine instance, or on one of its rulesets.
         /// </summary>
-        /// <param name="user">The user. Anonymous visitors have an unauthenticated identity.</param>
-        /// <param name="instance">The rules engine instance name, as registered on the Web UI.</param>
-        /// <param name="ruleset">
-        /// The ruleset name, or <c>null</c> when asking for instance scoped actions only.
-        /// </param>
+        /// <param name="context">The user, the instance and, optionally, the ruleset.</param>
         /// <returns>The allowed actions.</returns>
-        ValueTask<WebUIActions> GetAllowedActionsAsync(ClaimsPrincipal user, string instance, string ruleset);
+        ValueTask<WebUIActions> GetAllowedActionsAsync(WebUIPermissionContext context);
     }
 }

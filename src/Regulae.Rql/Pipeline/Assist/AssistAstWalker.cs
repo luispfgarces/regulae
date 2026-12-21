@@ -346,7 +346,7 @@ namespace Regulae.Rql.Pipeline.Assist
             => await expression.Right.Accept(this).ConfigureAwait(false);
 
         private ValueTask<bool> IsAuthorizedAsync(RulesEngineOperations operation, string ruleset)
-            => this.authorizer is null ? new ValueTask<bool>(true) : this.authorizer.IsAuthorizedAsync(operation, ruleset);
+            => this.authorizer is null ? new ValueTask<bool>(true) : this.authorizer.IsAuthorizedAsync(new RulesEngineAuthorizationContext(operation, ruleset));
 
         private static IAssistSuggestion[] EmptyAssistSuggestions() => [];
 

@@ -14,11 +14,10 @@ namespace Regulae
     public interface IRulesEngineAuthorizer
     {
         /// <summary>
-        /// Determines whether the operation is authorized on the given ruleset.
+        /// Determines whether the operation described by the context is authorized.
         /// </summary>
-        /// <param name="operation">The operation.</param>
-        /// <param name="ruleset">The ruleset name.</param>
+        /// <param name="context">The operation and the ruleset it applies to.</param>
         /// <returns><c>true</c> if the operation is authorized; otherwise, <c>false</c>.</returns>
-        ValueTask<bool> IsAuthorizedAsync(RulesEngineOperations operation, string ruleset);
+        ValueTask<bool> IsAuthorizedAsync(RulesEngineAuthorizationContext context);
     }
 }
