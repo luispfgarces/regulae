@@ -40,8 +40,9 @@ namespace Regulae.WebUI.Authorization
             }
         }
 
-        public ValueTask<WebUIActions> GetAllowedActionsAsync(ClaimsPrincipal user, string instance, string ruleset)
+        public ValueTask<WebUIActions> GetAllowedActionsAsync(WebUIPermissionContext context)
         {
+            var (user, instance, ruleset) = (context.User, context.Instance, context.Ruleset);
             var allowed = WebUIActions.None;
             if (instance is null)
             {
