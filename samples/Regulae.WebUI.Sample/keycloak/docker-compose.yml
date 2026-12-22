@@ -1,0 +1,13 @@
+# Local Keycloak for trying the Web UI sign-in. Development only: do not use these settings in production.
+# Start it with `docker compose up -d` from this folder, then run the sample with the "Keycloak" launch profile.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./regulae-realm.json:/opt/keycloak/data/import/regulae-realm.json:ro

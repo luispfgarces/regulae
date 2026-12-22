@@ -45,6 +45,162 @@ app.UseRegulaeWebUI(opt =>
 
 The `UseRegulaeWebUI` method allows you to configure the Web UI options, such as the document title. Be aware that the "use" methods ordering is important to make sure the Web UI works.
 
+## Authentication and authorization
+
+By default the Web UI is anonymous and everyone who can reach `/regulae-ui` can use all of it. Both features below are optional and independent: you can restrict what users can do without asking them to sign in, sign users in without restricting anything, or combine both.
+
+### Authentication modes
+
+Call `AddRegulaeWebUIAuthentication` after `AddRegulaeWebUI` to choose a mode:
+
+| Mode | Behavior |
+| --- | --- |
+| `None` (default) | No sign-in. Every visitor is anonymous. |
+| `OpenIdConnect` | Signs users in with any OpenID Connect provider (Keycloak, Microsoft Entra ID, Auth0, Okta, ...). The Web UI uses its own cookie and OIDC schemes (`Regulae.WebUI.Cookies` and `Regulae.WebUI.Oidc`), so it doesn't interfere with your application's own authentication. |
+| `Host` | Reuses the authentication your application already has. The Web UI challenges the schemes you list, or the default scheme when you list none. |
+
+```csharp
+builder.Services.AddControllersWithViews()
+    .AddRegulaeWebUI(registrar => registrar.AddInstance("Pricing", (_, _) => pricingRulesEngine))
+    .AddRegulaeWebUIAuthentication(options => options.UseOpenIdConnect(oidc =>
+    {
+        oidc.Authority = "https://login.example.com/realms/rules";
+        oidc.ClientId = "regulae-ui";
+        oidc.ClientSecret = builder.Configuration["RegulaeUi:ClientSecret"];
+    }));
+```
+
+To use your application's sign-in instead, call `options.UseHostAuthentication("Cookies")` with the schemes users sign in with.
+
+When a mode other than `None` is set:
+
+- Users must sign in before using the Web UI. Set `AllowAnonymous = true` to let visitors in without signing in. They get only the permissions granted to anonymous users, and a **Sign in** link lets them sign in for more.
+- The Web UI pages and the Blazor connection both require the `Regulae.WebUI` authorization policy.
+- In `OpenIdConnect` mode, the layout shows the user's name and a **Sign out** button. Signing out also ends the session at the provider.
+
+`OpenIdConnect` options:
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| `Authority` | (required) | The issuer URL of your provider. |
+| `ClientId` | (required) | |
+| `ClientSecret` | | Required for confidential clients. Keep it out of source control. |
+| `CallbackPath` | `/regulae-ui/signin-oidc` | Register `https://<your host>/regulae-ui/signin-oidc` as a redirect URI at the provider. |
+| `SignedOutCallbackPath` | `/regulae-ui/signout-callback-oidc` | Register your host as a post-logout redirect URI. |
+| `Scopes` | `openid`, `profile`, `email` | |
+| `NameClaimType` | `name` | The claim shown as the user's name and matched by user grants. |
+| `RoleClaimType` | `roles` | The claim matched by role grants. |
+| `GetClaimsFromUserInfoEndpoint` | `true` | |
+| `RequireHttpsMetadata` | `true` | Only turn this off for local development. |
+| `Configure` | | A callback that gets the underlying `OpenIdConnectOptions` for anything else. |
+
+The Web UI uses the authorization code flow with PKCE and keeps the claim names your provider sends. Users stay signed in for `SessionLifetime` (8 hours by default), and the session is extended while they use the Web UI.
+
+!!! tip "Roles in Keycloak"
+    Keycloak puts realm roles in a nested `realm_access.roles` claim by default. Add a "User Realm Role" mapper to the client with the token claim name `roles`, or set `RoleClaimType` to match your mapper.
+
+### Permissions
+
+Call `AddRegulaeWebUIAuthorization` to restrict what users can do. Without it, everyone can do everything. With it, users can do only what a grant allows. A grant says **who** (exactly one subject), **where** (instances, and rulesets for ruleset actions) and **what** (actions). A user gets the combined actions of every grant that applies to them.
+
+| Subject | Applies to |
+| --- | --- |
+| `Anonymous` | Visitors who haven't signed in (only useful with `AllowAnonymous` or mode `None`). |
+| `Authenticated` | Every signed-in user. |
+| `Role` | Signed-in users with that role. |
+| `User` | The signed-in user with that name (case insensitive). |
+| `Claim` | Signed-in users with a claim of that type and value. |
+
+`Instances` and `Rulesets` are names that may contain `*` wildcards, for example `"*"` or `"Pricing*"`.
+
+Actions:
+
+| Action | Scope | Allows |
+| --- | --- | --- |
+| `Instance.View` | Instance | Seeing the instance in the instance list, opening it and reading its conditions. |
+| `Instance.ViewOptions` | Instance | Seeing the rules engine options of an instance. |
+| `Rql.Use` | Instance | Using the RQL terminal. RQL statements are still checked against the ruleset actions below. |
+| `Rulesets.List` | Ruleset | Seeing the ruleset in lists and RQL suggestions. |
+| `Rules.Read` | Ruleset | Seeing a ruleset's rules on the search page. |
+| `Rules.Search` | Ruleset | Searching rules by conditions, including RQL `SEARCH`. |
+| `Rules.Match` | Ruleset | Matching rules, including RQL `MATCH`. |
+| `Rules.Export` | Ruleset | Exporting rules. |
+| `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
+| `*` | Both | Every action. |
+
+`Rulesets.Create`, `Conditions.Create`, `Instance.Admin`, `Rules.Create`, `Rules.Update`, `Rules.Activate` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
+
+Ruleset actions need an instance action to be reachable: a user who can't see an instance (`Instance.View`) can't reach its rulesets. Hidden rulesets behave as if they didn't exist, and RQL reports them as "not found or you don't have permission to see it".
+
+Grants can be set in code, using the `WebUIActions` flags (in the `Regulae.WebUI.Authorization` namespace):
+
+```csharp
+.AddRegulaeWebUIAuthorization(options => options
+    .Grant(g => g.ToRole("rules-admin").OnInstances("*").OnRulesets("*").AllowAll())
+    .Grant(g => g.ToRole("pricing").OnInstances("Pricing").OnRulesets("Discount*").Allow(WebUIActions.ReadOnly | WebUIActions.RulesExport))
+    .Grant(g => g.ToAnonymousUsers().OnInstances("Pricing").OnRulesets("*").Allow(WebUIActions.InstanceView | WebUIActions.RulesetsList | WebUIActions.RulesRead)));
+```
+
+Or read from configuration, together with authentication:
+
+```csharp
+builder.Services.AddControllersWithViews()
+    .AddRegulaeWebUI(registrar => ...)
+    .AddRegulaeWebUIAuthentication(builder.Configuration.GetSection("Regulae:WebUI:Authentication"))
+    .AddRegulaeWebUIAuthorization(builder.Configuration.GetSection("Regulae:WebUI:Authorization"));
+```
+
+```json
+{
+  "Regulae": {
+    "WebUI": {
+      "Authentication": {
+        "Mode": "OpenIdConnect",
+        "AllowAnonymous": true,
+        "OpenIdConnect": {
+          "Authority": "https://login.example.com/realms/rules",
+          "ClientId": "regulae-ui"
+        }
+      },
+      "Authorization": {
+        "Grants": [
+          { "Role": "rules-admin", "Instances": [ "*" ], "Rulesets": [ "*" ], "Actions": [ "*" ] },
+          { "Role": "pricing", "Instances": [ "Pricing" ], "Rulesets": [ "Discount*" ], "Actions": [ "Rules.ReadOnly", "Rules.Export" ] },
+          { "Claim": { "Type": "department", "Value": "finance" }, "Instances": [ "Billing" ], "Rulesets": [ "*" ], "Actions": [ "Rules.Read" ] },
+          { "Anonymous": true, "Instances": [ "Pricing" ], "Rulesets": [ "*" ], "Actions": [ "Instance.View", "Rulesets.List", "Rules.Read" ] }
+        ]
+      }
+    }
+  }
+}
+```
+
+Grants are checked when the application starts, and it fails with a list of every invalid grant (unknown actions, a missing subject, ruleset actions without rulesets, and so on).
+
+A user's permissions are worked out when they open the Web UI and stay the same until they reload the page. For rules that don't fit grants, register your own `IWebUIPermissionProvider` after `AddRegulaeWebUI`.
+
+### Middleware order
+
+With authentication on, add `UseAuthentication` and `UseAuthorization` between `UseRouting` and `UseAntiforgery`, before `UseRegulaeWebUI`:
+
+```csharp
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseAntiforgery();
+app.UseRegulaeWebUI();
+```
+
+### Try it locally with Keycloak
+
+The `samples/Regulae.WebUI.Sample` project has a ready-made setup:
+
+1. From `samples/Regulae.WebUI.Sample/keycloak`, run `docker compose up -d`. It starts Keycloak on port 8080 with a `regulae` realm.
+2. Run the sample with the `Keycloak` launch profile (`dotnet run --launch-profile Keycloak`) and open `http://localhost:5000/regulae-ui`.
+3. Anonymous visitors see only the readme example. Sign in as `bob` / `bob` (role `pricing`, read-only access to the poker example) or `alice` / `alice` (role `rules-admin`, everything).
+
+The grants are in `appsettings.Keycloak.json`. The realm, users and client secret are for local development only.
+
 ## Usage
 
 Once you have configured the Web UI, you can access it by navigating to `/regulae-ui` in your browser.
@@ -55,3 +211,5 @@ The Web UI allows you to:
 - Inspect the rules of each ruleset.
 - Match rules using a form.
 - Use the RQL (Regulae Query Language) terminal to interact with the rules engine.
+
+When permissions are configured, users only see the instances, rulesets and features they are allowed to use.
