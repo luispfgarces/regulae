@@ -64,6 +64,19 @@ namespace Regulae.WebUI.Tests.Authorization
         }
 
         [Fact]
+        public async Task RulesEngine_GivenInstanceViewOnly_AllowsConditions()
+        {
+            // Arrange
+            var instance = await GetPricingAsync(o => o.Grant(g => g.ToRole("pricing").OnInstances("*").Allow(WebUIActions.InstanceView)));
+
+            // Act
+            var conditions = await instance.RulesEngine.GetConditionsAsync();
+
+            // Assert
+            conditions.Should().NotBeNull("anyone who can open an instance can see its conditions");
+        }
+
+        [Fact]
         public async Task RulesEngine_GivenMissedMatchCheck_ThrowsUnauthorizedAccessException()
         {
             // Arrange

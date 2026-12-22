@@ -59,7 +59,7 @@ namespace Regulae.WebUI.Authorization
 
         public async Task<IReadOnlyDictionary<string, Condition>> GetConditionsAsync()
         {
-            await this.EnsureAllowedAsync(WebUIActions.InstanceViewOptions, ruleset: null, "read the conditions of").ConfigureAwait(false);
+            await this.EnsureAllowedAsync(WebUIActions.InstanceView, ruleset: null, "read the conditions of").ConfigureAwait(false);
             return await this.inner.GetConditionsAsync().ConfigureAwait(false);
         }
 
