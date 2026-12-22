@@ -15,12 +15,12 @@ namespace Regulae.WebUI.Authorization
         None = 0,
 
         /// <summary>
-        /// Instance scope. Seeing that the instance exists and selecting it. Configured as <c>Instance.View</c>.
+        /// Instance scope. Seeing that the instance exists, selecting it and reading its conditions. Configured as <c>Instance.View</c>.
         /// </summary>
         InstanceView = 1 << 0,
 
         /// <summary>
-        /// Instance scope. Reading the rules engine options and conditions. Configured as <c>Instance.ViewOptions</c>.
+        /// Instance scope. Reading the rules engine options. Configured as <c>Instance.ViewOptions</c>.
         /// </summary>
         InstanceViewOptions = 1 << 1,
 

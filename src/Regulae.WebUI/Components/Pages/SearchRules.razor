@@ -86,46 +86,45 @@
                             </div>
                         </Content>
                     </Tab>
-                    <Tab Name="RqlTab" Title="RQL">
-                        <Content>
-                            @if (this.instance is not null && !this.canUseRql)
-                            {
-                                <div class="mt-2"><AccessDenied Message="You don't have permission to use RQL on this instance." /></div>
-                            }
-                            <div style="@(this.instance is not null && !this.canUseRql ? "display: none;" : null)" class="mt-2 p-2 bg-dark rounded shadow-sm d-flex overflow-auto" onclick="window.searchWithRql.prompt.focus()">
-                                <div class="terminal-text text-bg-dark d-flex align-items-center">
-                                    <span id="commandInputLabel" class="pe-2 align-middle">></span>
-                                    <div id="commandInputContainer" class="flex-fill container mx-0 px-0 layered">
-                                        <input id="commandInputTextbox" type="text" class="col-12 terminal-input bg-dark text-bg-dark border-0 layered-item" style="background: transparent !important; color: transparent !important;" aria-describedby="commandInputLabel" @bind-value="commandInput" />
-                                        <input id="relayInputTextbox" type="text" style="display: none;" @onkeyup="OnCommandInputKeyUpAsync" />
+                    @if (this.canUseRql)
+                    {
+                        <Tab Name="RqlTab" Title="RQL">
+                            <Content>
+                                <div class="mt-2 p-2 bg-dark rounded shadow-sm d-flex overflow-auto" onclick="window.searchWithRql.prompt.focus()">
+                                    <div class="terminal-text text-bg-dark d-flex align-items-center">
+                                        <span id="commandInputLabel" class="pe-2 align-middle">></span>
+                                        <div id="commandInputContainer" class="flex-fill container mx-0 px-0 layered">
+                                            <input id="commandInputTextbox" type="text" class="col-12 terminal-input bg-dark text-bg-dark border-0 layered-item" style="background: transparent !important; color: transparent !important;" aria-describedby="commandInputLabel" @bind-value="commandInput" />
+                                            <input id="relayInputTextbox" type="text" style="display: none;" @onkeyup="OnCommandInputKeyUpAsync" />
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            @if (this.outputTextRql.Any())
-                            {
-                                var alertColor = this.outputTextRqlType switch
+                                @if (this.outputTextRql.Any())
                                 {
-                                    RqlOutputAlertType.Warning => AlertColor.Warning,
-                                    RqlOutputAlertType.Error => AlertColor.Danger,
-                                    _ => AlertColor.Info,
-                                };
-                                var iconName = this.outputTextRqlType switch
-                                {
-                                    RqlOutputAlertType.Warning => IconName.ExclamationTriangleFill,
-                                    RqlOutputAlertType.Error => IconName.XCircleFill,
-                                    _ => IconName.InfoCircleFill,
-                                };
-                                <Alert Color="alertColor">
-                                    <Icon Name="iconName" Class="me-2"></Icon>
-                                    @foreach (var line in this.outputTextRql)
+                                    var alertColor = this.outputTextRqlType switch
                                     {
-                                        @line
-                                        <br />
-                                    }
-                                </Alert>
-                            }
-                        </Content>
-                    </Tab>
+                                        RqlOutputAlertType.Warning => AlertColor.Warning,
+                                        RqlOutputAlertType.Error => AlertColor.Danger,
+                                        _ => AlertColor.Info,
+                                    };
+                                    var iconName = this.outputTextRqlType switch
+                                    {
+                                        RqlOutputAlertType.Warning => IconName.ExclamationTriangleFill,
+                                        RqlOutputAlertType.Error => IconName.XCircleFill,
+                                        _ => IconName.InfoCircleFill,
+                                    };
+                                    <Alert Color="alertColor">
+                                        <Icon Name="iconName" Class="me-2"></Icon>
+                                        @foreach (var line in this.outputTextRql)
+                                        {
+                                            @line
+                                            <br />
+                                        }
+                                    </Alert>
+                                }
+                            </Content>
+                        </Tab>
+                    }
                 </Tabs>
             </div>
             <br />
@@ -168,6 +167,8 @@
     private string priorityCriteria;
     private string priorityCriteriaTooltip;
     private IRqlEngine rqlEngine;
+    private int rqlPromptInitializeAttempts;
+    private bool rqlPromptInitialized;
     private HashSet<Guid> rulesetIds;
     private List<RulesetViewModel> rulesets;
     private RulesGrid rulesGrid;
@@ -184,11 +185,9 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await this.InitializeRqlPromptAsync();
         if (firstRender)
         {
-            this.module = await this.JS.InvokeAsync<IJSObjectReference>("import", "./regulae-ui/app/rql/search/SearchWithRqlBootstrap.js");
-            this.page = DotNetObjectReference.Create(this);
-            await this.module.InvokeVoidAsync("initialize", this.page);
             var instanceIdResult = await this.Storage.GetAsync<Guid>(WebUIConstants.SelectedInstanceStorageKey);
             if (instanceIdResult.Success)
             {
@@ -266,6 +265,27 @@
         if (executeKeys.Contains(args.Key))
         {
             await this.rulesGrid.RefreshAsync();
+            this.StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// The RQL tab is only rendered once RQL is allowed, so its prompt script starts on a later render,
+    /// as soon as the tab's elements are on the page.
+    /// </summary>
+    private async Task InitializeRqlPromptAsync()
+    {
+        if (!this.canUseRql || this.rqlPromptInitialized)
+        {
+            return;
+        }
+
+        this.module ??= await this.JS.InvokeAsync<IJSObjectReference>("import", "./regulae-ui/app/rql/search/SearchWithRqlBootstrap.js");
+        this.page ??= DotNetObjectReference.Create(this);
+        this.rqlPromptInitialized = await this.module.InvokeAsync<bool>("initialize", this.page);
+        if (!this.rqlPromptInitialized && ++this.rqlPromptInitializeAttempts < 5)
+        {
+            // The tabs add a new tab on their next render.
             this.StateHasChanged();
         }
     }
