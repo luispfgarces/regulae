@@ -31,8 +31,8 @@ namespace Regulae.WebUI.Authentication
         public const string LogoutPath = "/regulae-ui/account/logout";
 
         /// <summary>
-        /// The page shown when the sign-in provider can't be reached.
+        /// The page shown when the sign-in provider can't be reached. It is one of the Web UI's static assets.
         /// </summary>
-        public const string SignInUnavailablePath = "/regulae-ui/account/sign-in-unavailable";
+        public const string SignInUnavailablePath = "/regulae-ui/sign-in-unavailable.html";
     }
 }
