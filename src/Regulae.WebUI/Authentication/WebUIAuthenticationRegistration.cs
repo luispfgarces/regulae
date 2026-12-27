@@ -3,11 +3,13 @@ namespace Regulae.WebUI.Authentication
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading.Tasks;
     using Microsoft.AspNetCore.Authentication.Cookies;
     using Microsoft.AspNetCore.Authentication.OpenIdConnect;
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.DependencyInjection.Extensions;
+    using Microsoft.Extensions.Logging;
 
     /// <summary>
     /// Registers the services for the chosen Web UI authentication mode.
@@ -114,7 +116,11 @@ namespace Regulae.WebUI.Authentication
                     cookie.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                     cookie.ExpireTimeSpan = options.SessionLifetime;
                     cookie.SlidingExpiration = true;
-                    cookie.ForwardChallenge = WebUIAuthenticationDefaults.OpenIdConnectScheme;
+
+                    // Sign-in always goes through the login endpoint, which shows a friendly page when
+                    // the provider can't be reached instead of failing the request.
+                    cookie.LoginPath = WebUIAuthenticationDefaults.LoginPath;
+                    cookie.ReturnUrlParameter = "returnUrl";
                 })
                 .AddOpenIdConnect(WebUIAuthenticationDefaults.OpenIdConnectScheme, openIdConnect =>
                 {
@@ -147,6 +153,18 @@ namespace Regulae.WebUI.Authentication
                             openIdConnect.Scope.Add(scope);
                         }
                     }
+
+                    // A failure on the way back from the provider (unreachable token endpoint, provider
+                    // error) shows the same page as a failure on the way there.
+                    openIdConnect.Events.OnRemoteFailure = context =>
+                    {
+                        context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                            .CreateLogger(typeof(WebUIAuthenticationEndpoints))
+                            .LogError(context.Failure, "Signing in to the Regulae Web UI failed on the way back from the OpenID Connect provider.");
+                        context.Response.Redirect(WebUIAuthenticationDefaults.SignInUnavailablePath);
+                        context.HandleResponse();
+                        return Task.CompletedTask;
+                    };
 
                     oidc.Configure?.Invoke(openIdConnect);
                 });
