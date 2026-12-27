@@ -68,10 +68,11 @@
                 this.StateHasChanged();
             }
 
-            var isUniqueInstanceResult = await this.Storage.GetAsync<bool>(WebUIConstants.IsUniqueInstanceStorageKey);
-            if (isUniqueInstanceResult.Success && isUniqueInstanceResult.Value)
+            // Counted for the current user, so the link follows sign-in and sign-out.
+            var instances = await this.AuthorizationContext.GetInstancesAsync();
+            if (instances.Count <= 1)
             {
-                shouldRenderSwitchInstanceLink = false;
+                this.shouldRenderSwitchInstanceLink = false;
                 this.StateHasChanged();
             }
         }

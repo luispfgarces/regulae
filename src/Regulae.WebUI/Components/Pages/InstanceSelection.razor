@@ -43,7 +43,6 @@
         {
             var instance = this.allInstances.First();
             await this.Storage.SetAsync(WebUIConstants.SelectedInstanceStorageKey, instance.Id);
-            await this.Storage.SetAsync(WebUIConstants.IsUniqueInstanceStorageKey, true);
             await this.Storage.DeleteAsync(WebUIConstants.SelectedRulesetsStorageKey);
             this.NavigationManager.NavigateTo("regulae-ui/instance");
         }
@@ -62,7 +61,6 @@
             if (instance is not null)
             {
                 await this.Storage.SetAsync(WebUIConstants.SelectedInstanceStorageKey, instanceId);
-                await this.Storage.SetAsync(WebUIConstants.IsUniqueInstanceStorageKey, false);
                 await this.Storage.DeleteAsync(WebUIConstants.SelectedRulesetsStorageKey);
                 this.NavigationManager.NavigateTo("regulae-ui/instance");
             }

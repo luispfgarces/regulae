@@ -2,8 +2,6 @@ namespace Regulae.WebUI
 {
     internal static class WebUIConstants
     {
-        public const string IsUniqueInstanceStorageKey = "Is-Unique-Instance";
-
         public const string OptionAutoCreateRulesetsDescription = "Behavior of the rules engine when inserting a new rule" +
             " whose ruleset does not exist. If set to true, the ruleset will be created before inserting the rule, otherwise rule" +
             " insertion will fail.";
