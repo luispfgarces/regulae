@@ -65,7 +65,7 @@ Call `AddRegulaeWebUIAuthentication` after `AddRegulaeWebUI` to choose a mode:
 | Mode | Behavior |
 | --- | --- |
 | `None` (default) | No sign-in. Every visitor is anonymous. |
-| `OpenIdConnect` | Signs users in with any OpenID Connect provider (Keycloak, Microsoft Entra ID, Auth0, Okta, ...). The Web UI uses its own cookie and OIDC schemes (`Regulae.WebUI.Cookies` and `Regulae.WebUI.Oidc`), so it doesn't interfere with your application's own authentication. |
+| `OpenIdConnect` | Signs users in with any OpenID Connect provider. The Web UI uses its own cookie and OIDC schemes (`Regulae.WebUI.Cookies` and `Regulae.WebUI.Oidc`), so it doesn't interfere with your application's own authentication. |
 | `Host` | Reuses the authentication your application already has. The Web UI challenges the schemes you list, or the default scheme when you list none. |
 
 ```csharp
@@ -106,8 +106,8 @@ When a mode other than `None` is set:
 
 The Web UI uses the authorization code flow with PKCE and keeps the claim names your provider sends. Users stay signed in for `SessionLifetime` (8 hours by default), and the session is extended while they use the Web UI.
 
-!!! tip "Roles in Keycloak"
-    Keycloak puts realm roles in a nested `realm_access.roles` claim by default. Add a "User Realm Role" mapper to the client with the token claim name `roles`, or set `RoleClaimType` to match your mapper.
+!!! tip "Role claims"
+    Grants match roles from the claim named by `RoleClaimType`. If your provider sends roles in a different or nested claim, configure it to also send them in a top-level claim, and set `RoleClaimType` to that claim's name.
 
 ### Permissions
 
@@ -200,16 +200,6 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.UseRegulaeWebUI();
 ```
-
-### Try it locally with Keycloak
-
-The `samples/Regulae.WebUI.Sample` project has a ready-made setup:
-
-1. From `samples/Regulae.WebUI.Sample/keycloak`, run `docker compose up -d`. It starts Keycloak on port 8080 with a `regulae` realm.
-2. Run the sample with the `Keycloak` launch profile (`dotnet run --launch-profile Keycloak`) and open `http://localhost:5000/regulae-ui`.
-3. Anonymous visitors see only the readme example. Sign in as `bob` / `bob` (role `pricing`, read-only access to the poker example) or `alice` / `alice` (role `rules-admin`, everything).
-
-The grants are in `appsettings.Keycloak.json`. The realm, users and client secret are for local development only.
 
 ## Usage
 
