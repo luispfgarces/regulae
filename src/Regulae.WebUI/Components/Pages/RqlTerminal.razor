@@ -140,7 +140,15 @@ else if (this.rqlEngine is not null)
 
         if (this.module is not null)
         {
-            await this.module.DisposeAsync();
+            try
+            {
+                await this.module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // The circuit is gone (e.g. the tab was closed), so the browser already released the module.
+            }
+
             this.module = null;
         }
     }
