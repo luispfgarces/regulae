@@ -63,7 +63,8 @@ namespace Regulae.WebUI.Tests.Authentication
             // Assert
             login.StatusCode.Should().Be(HttpStatusCode.Redirect);
             login.Headers.Location!.ToString().Should().Be(WebUIAuthenticationDefaults.SignInUnavailablePath);
-            page.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            page.StatusCode.Should().Be(HttpStatusCode.OK);
+            page.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
             pageBody.Should().Contain("Sign-in is temporarily unavailable").And.Contain("href=\"/regulae-ui\"");
         }
 

@@ -16,22 +16,6 @@ namespace Regulae.WebUI.Authentication
     {
         private const string HomePath = "/regulae-ui";
 
-        private const string SignInUnavailablePage = """
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="utf-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1" />
-                <title>Sign-in unavailable</title>
-            </head>
-            <body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 0 1rem; color: #212529;">
-                <h1 style="font-size: 1.5rem;">Sign-in is temporarily unavailable</h1>
-                <p>The sign-in service can't be reached right now. Please try again in a few minutes.</p>
-                <p><a href="/regulae-ui">Back to the Web UI</a></p>
-            </body>
-            </html>
-            """;
-
         public static void MapRegulaeWebUIAccountEndpoints(this IEndpointRouteBuilder endpoints, WebUIAuthenticationOptions options)
         {
             if (options.Mode == WebUIAuthenticationModes.None)
@@ -65,9 +49,6 @@ namespace Regulae.WebUI.Authentication
                 }
             })
             .AllowAnonymous();
-
-            endpoints.MapGet(WebUIAuthenticationDefaults.SignInUnavailablePath, () => Results.Content(SignInUnavailablePage, "text/html; charset=utf-8", statusCode: StatusCodes.Status503ServiceUnavailable))
-                .AllowAnonymous();
 
             // POST with an antiforgery token, so another site cannot sign users out.
             endpoints.MapPost(WebUIAuthenticationDefaults.LogoutPath, async (HttpContext httpContext, IAntiforgery antiforgery, ILoggerFactory loggerFactory) =>
