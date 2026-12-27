@@ -7,6 +7,7 @@ namespace Regulae.WebUI.Authentication
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Routing;
+    using Microsoft.Extensions.Logging;
 
     /// <summary>
     /// Maps the Web UI sign-in and sign-out endpoints.
@@ -15,6 +16,22 @@ namespace Regulae.WebUI.Authentication
     {
         private const string HomePath = "/regulae-ui";
 
+        private const string SignInUnavailablePage = """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <title>Sign-in unavailable</title>
+            </head>
+            <body style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 0 1rem; color: #212529;">
+                <h1 style="font-size: 1.5rem;">Sign-in is temporarily unavailable</h1>
+                <p>The sign-in service can't be reached right now. Please try again in a few minutes.</p>
+                <p><a href="/regulae-ui">Back to the Web UI</a></p>
+            </body>
+            </html>
+            """;
+
         public static void MapRegulaeWebUIAccountEndpoints(this IEndpointRouteBuilder endpoints, WebUIAuthenticationOptions options)
         {
             if (options.Mode == WebUIAuthenticationModes.None)
@@ -22,39 +39,70 @@ namespace Regulae.WebUI.Authentication
                 return;
             }
 
-            var challengeSchemes = options.Mode == WebUIAuthenticationModes.OpenIdConnect
-                ? new[] { WebUIAuthenticationDefaults.OpenIdConnectScheme }
-                : options.HostSchemes.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            if (options.Mode == WebUIAuthenticationModes.Host)
+            {
+                var challengeSchemes = options.HostSchemes.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+                endpoints.MapGet(WebUIAuthenticationDefaults.LoginPath, (string returnUrl) =>
+                    Results.Challenge(new AuthenticationProperties { RedirectUri = ToLocalPath(returnUrl) }, challengeSchemes))
+                    .AllowAnonymous();
+                return;
+            }
 
-            endpoints.MapGet(WebUIAuthenticationDefaults.LoginPath, (string returnUrl) =>
-                Results.Challenge(new AuthenticationProperties { RedirectUri = ToLocalPath(returnUrl) }, challengeSchemes))
+            endpoints.MapGet(WebUIAuthenticationDefaults.LoginPath, async (HttpContext httpContext, string returnUrl, ILoggerFactory loggerFactory) =>
+            {
+                try
+                {
+                    // Challenging contacts the provider (discovery, pushed authorization), so it can fail.
+                    await httpContext.ChallengeAsync(
+                        WebUIAuthenticationDefaults.OpenIdConnectScheme,
+                        new AuthenticationProperties { RedirectUri = ToLocalPath(returnUrl) }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!httpContext.Response.HasStarted && !httpContext.RequestAborted.IsCancellationRequested)
+                {
+                    loggerFactory.CreateLogger(typeof(WebUIAuthenticationEndpoints))
+                        .LogError(ex, "Signing in to the Regulae Web UI failed: the OpenID Connect provider could not be reached.");
+                    httpContext.Response.Redirect(WebUIAuthenticationDefaults.SignInUnavailablePath);
+                }
+            })
+            .AllowAnonymous();
+
+            endpoints.MapGet(WebUIAuthenticationDefaults.SignInUnavailablePath, () => Results.Content(SignInUnavailablePage, "text/html; charset=utf-8", statusCode: StatusCodes.Status503ServiceUnavailable))
                 .AllowAnonymous();
 
-            if (options.Mode == WebUIAuthenticationModes.OpenIdConnect)
+            // POST with an antiforgery token, so another site cannot sign users out.
+            endpoints.MapPost(WebUIAuthenticationDefaults.LogoutPath, async (HttpContext httpContext, IAntiforgery antiforgery, ILoggerFactory loggerFactory) =>
             {
-                // POST with an antiforgery token, so another site cannot sign users out.
-                endpoints.MapPost(WebUIAuthenticationDefaults.LogoutPath, async (HttpContext httpContext, IAntiforgery antiforgery) =>
+                // The endpoint is anonymous, so it doesn't sign the user in. The antiforgery token was issued
+                // to the signed-in user, so the Web UI cookie is read first, or the token would never match.
+                var authentication = await httpContext.AuthenticateAsync(WebUIAuthenticationDefaults.CookieScheme).ConfigureAwait(false);
+                if (authentication.Succeeded)
                 {
-                    // The endpoint is anonymous, so it doesn't sign the user in. The antiforgery token was issued
-                    // to the signed-in user, so the Web UI cookie is read first, or the token would never match.
-                    var authentication = await httpContext.AuthenticateAsync(WebUIAuthenticationDefaults.CookieScheme).ConfigureAwait(false);
-                    if (authentication.Succeeded)
-                    {
-                        httpContext.User = authentication.Principal;
-                    }
+                    httpContext.User = authentication.Principal;
+                }
 
-                    // The endpoint binds no form, so the token is checked here explicitly.
-                    if (!await antiforgery.IsRequestValidAsync(httpContext).ConfigureAwait(false))
-                    {
-                        return Results.BadRequest();
-                    }
+                // The endpoint binds no form, so the token is checked here explicitly.
+                if (!await antiforgery.IsRequestValidAsync(httpContext).ConfigureAwait(false))
+                {
+                    return Results.BadRequest();
+                }
 
-                    await httpContext.SignOutAsync(WebUIAuthenticationDefaults.CookieScheme).ConfigureAwait(false);
-                    return Results.SignOut(new AuthenticationProperties { RedirectUri = HomePath }, new[] { WebUIAuthenticationDefaults.OpenIdConnectScheme });
-                })
-                .AllowAnonymous()
-                .DisableAntiforgery();
-            }
+                await httpContext.SignOutAsync(WebUIAuthenticationDefaults.CookieScheme).ConfigureAwait(false);
+                try
+                {
+                    await httpContext.SignOutAsync(WebUIAuthenticationDefaults.OpenIdConnectScheme, new AuthenticationProperties { RedirectUri = HomePath }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!httpContext.Response.HasStarted && !httpContext.RequestAborted.IsCancellationRequested)
+                {
+                    // The user is already signed out of the Web UI; only the provider's session is left.
+                    loggerFactory.CreateLogger(typeof(WebUIAuthenticationEndpoints))
+                        .LogWarning(ex, "Signed out of the Regulae Web UI, but the OpenID Connect provider could not be reached to end its session.");
+                    httpContext.Response.Redirect(HomePath);
+                }
+
+                return Results.Empty;
+            })
+            .AllowAnonymous()
+            .DisableAntiforgery();
         }
 
         /// <summary>

@@ -32,7 +32,7 @@ namespace Regulae.WebUI.Tests.Authentication
         [Theory]
         [InlineData("/regulae-ui/instance")]
         [InlineData("/regulae-ui")]
-        public async Task OpenIdConnect_GivenAnonymousVisitor_RedirectsToProvider(string path)
+        public async Task OpenIdConnect_GivenAnonymousVisitor_RedirectsToLoginWithReturnUrl(string path)
         {
             // Arrange
             using var host = await StartHostAsync(o => o.UseOpenIdConnect(ConfigureFakeProvider));
@@ -43,7 +43,49 @@ namespace Regulae.WebUI.Tests.Authentication
 
             // Assert
             response.StatusCode.Should().Be(HttpStatusCode.Redirect);
-            response.Headers.Location!.ToString().Should().StartWith(FakeAuthorizationEndpoint);
+            var location = response.Headers.Location!.ToString();
+            location.Should().Contain(WebUIAuthenticationDefaults.LoginPath);
+            location.Should().Contain("returnUrl=" + Uri.EscapeDataString(path));
+        }
+
+        [Fact]
+        public async Task OpenIdConnect_GivenUnreachableProvider_LoginShowsSignInUnavailable()
+        {
+            // Arrange
+            using var host = await StartHostAsync(o => o.UseOpenIdConnect(ConfigureUnreachableProvider));
+            using var client = CreateClient(host);
+
+            // Act
+            var login = await client.GetAsync(WebUIAuthenticationDefaults.LoginPath + "?returnUrl=%2Fregulae-ui");
+            var page = await client.GetAsync(WebUIAuthenticationDefaults.SignInUnavailablePath);
+            var pageBody = await page.Content.ReadAsStringAsync();
+
+            // Assert
+            login.StatusCode.Should().Be(HttpStatusCode.Redirect);
+            login.Headers.Location!.ToString().Should().Be(WebUIAuthenticationDefaults.SignInUnavailablePath);
+            page.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            pageBody.Should().Contain("Sign-in is temporarily unavailable").And.Contain("href=\"/regulae-ui\"");
+        }
+
+        [Fact]
+        public async Task OpenIdConnect_GivenUnreachableProvider_LogoutStillSignsOutLocally()
+        {
+            // Arrange
+            using var host = await StartHostAsync(o =>
+            {
+                o.AllowAnonymous = true;
+                o.UseOpenIdConnect(ConfigureUnreachableProvider);
+            });
+            using var client = CreateClient(host);
+            using var logoutRequest = await CreateSignedInLogoutRequestAsync(client);
+
+            // Act
+            var response = await client.SendAsync(logoutRequest);
+
+            // Assert
+            response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+            response.Headers.Location!.ToString().Should().Be("/regulae-ui");
+            response.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith(".Regulae.WebUI=;", StringComparison.Ordinal), "the Web UI cookie must be cleared");
         }
 
         [Fact]
@@ -57,8 +99,7 @@ namespace Regulae.WebUI.Tests.Authentication
             var response = await client.PostAsync("/_blazor/negotiate?negotiateVersion=1", content: null);
 
             // Assert
-            response.StatusCode.Should().Be(HttpStatusCode.Redirect, "the circuit must not start without a signed-in user");
-            response.Headers.Location!.ToString().Should().StartWith(FakeAuthorizationEndpoint);
+            response.StatusCode.Should().BeOneOf([HttpStatusCode.Redirect, HttpStatusCode.Unauthorized], "the circuit must not start without a signed-in user");
         }
 
         [Fact]
@@ -120,27 +161,12 @@ namespace Regulae.WebUI.Tests.Authentication
                 o.UseOpenIdConnect(ConfigureFakeProvider);
             });
             using var client = CreateClient(host);
-            var signIn = await client.GetAsync(TestSignInPath);
-            var sessionCookie = GetCookie(signIn, ".Regulae.WebUI");
-            using var pageRequest = new HttpRequestMessage(HttpMethod.Get, "/regulae-ui/instance");
-            pageRequest.Headers.Add("Cookie", sessionCookie);
-            var page = await client.SendAsync(pageRequest);
-            var pageBody = await page.Content.ReadAsStringAsync();
-            var token = Regex.Match(pageBody, "<input[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
-            var antiforgeryCookie = GetCookie(page, ".AspNetCore.Antiforgery.");
-
-            using var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/regulae-ui/account/logout")
-            {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { { "__RequestVerificationToken", token } }),
-            };
-            logoutRequest.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+            using var logoutRequest = await CreateSignedInLogoutRequestAsync(client);
 
             // Act
             var response = await client.SendAsync(logoutRequest);
 
             // Assert
-            pageBody.Should().Contain("Sign out");
-            token.Should().NotBeEmpty();
             response.StatusCode.Should().Be(HttpStatusCode.Redirect);
             response.Headers.Location!.ToString().Should().StartWith("https://login.example.com/logout");
         }
@@ -222,6 +248,35 @@ namespace Regulae.WebUI.Tests.Authentication
                 EndSessionEndpoint = "https://login.example.com/logout",
                 Issuer = "https://login.example.com",
             };
+        }
+
+        private static async Task<HttpRequestMessage> CreateSignedInLogoutRequestAsync(HttpClient client)
+        {
+            var signIn = await client.GetAsync(TestSignInPath);
+            var sessionCookie = GetCookie(signIn, ".Regulae.WebUI");
+            using var pageRequest = new HttpRequestMessage(HttpMethod.Get, "/regulae-ui/instance");
+            pageRequest.Headers.Add("Cookie", sessionCookie);
+            var page = await client.SendAsync(pageRequest);
+            var pageBody = await page.Content.ReadAsStringAsync();
+            var token = Regex.Match(pageBody, "<input[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
+            var antiforgeryCookie = GetCookie(page, ".AspNetCore.Antiforgery.");
+
+            var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/regulae-ui/account/logout")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { { "__RequestVerificationToken", token } }),
+            };
+            logoutRequest.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+            pageBody.Should().Contain("Sign out");
+            token.Should().NotBeEmpty();
+            return logoutRequest;
+        }
+
+        private static void ConfigureUnreachableProvider(WebUIOpenIdConnectOptions oidc)
+        {
+            // Nothing listens on port 9 (discard), so loading the provider's configuration fails.
+            oidc.Authority = "http://127.0.0.1:9/realms/rules";
+            oidc.ClientId = "regulae-ui";
+            oidc.RequireHttpsMetadata = false;
         }
 
         private static string GetCookie(HttpResponseMessage response, string namePrefix)

@@ -29,5 +29,10 @@ namespace Regulae.WebUI.Authentication
         /// The sign-out path (POST, with an antiforgery token).
         /// </summary>
         public const string LogoutPath = "/regulae-ui/account/logout";
+
+        /// <summary>
+        /// The page shown when the sign-in provider can't be reached.
+        /// </summary>
+        public const string SignInUnavailablePath = "/regulae-ui/account/sign-in-unavailable";
     }
 }
