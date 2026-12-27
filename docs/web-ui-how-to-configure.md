@@ -25,6 +25,15 @@ builder.Services.AddControllersWithViews()
 
 The `AddRegulaeWebUI` method allows you to register the rules engine instances that will be available in the Web UI. You can add multiple instances with different names.
 
+!!! note ".NET 10 hosts without Razor components"
+    The Web UI's pages come from the `Regulae.WebUI` library. If your application has no `.razor` files of its own, .NET 10 doesn't serve the Blazor script (`_framework/blazor.web.js`), and the Web UI's buttons do nothing. Add this to your project file:
+
+    ```xml
+    <PropertyGroup>
+      <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
+    </PropertyGroup>
+    ```
+
 ### 2. Use the Web UI middleware
 
 In your `Configure` method (or in your `Program.cs`), add routing and anti-forgery capabilities (dependencies of the Web UI):
