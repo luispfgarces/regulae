@@ -115,9 +115,9 @@ namespace Regulae.Tests.Cache
         public async Task HandleGetRulesAsync_ShouldReturnFromCache_IfPresent()
         {
             var cache = new Mock<ICache>();
-            var rules = new List<Rule> { new Rule("n", "r", DateTime.Now, null, Mock.Of<IContentContainer>()) };
+            var rules = new List<Rule> { new Rule("n", "r", new DateTime(2020, 1, 1), null, Mock.Of<IContentContainer>()) };
             var args = new GetRulesArgs { Ruleset = "r", DateBegin = new DateTime(2020, 1, 2), DateEnd = new DateTime(2020, 2, 3) };
-            var cacheKey = $"Regulae:Rules:{{0}}r_202012_202023";
+            var cacheKey = "Regulae:Rules:r_20200102Unspecified_20200203Unspecified";
 
             cache.Setup(c => c.TryGet(cacheKey, out It.Ref<object>.IsAny))
                 .Callback(new TryGetCallback((string k, out object v) => { v = rules; }))
@@ -126,16 +126,16 @@ namespace Regulae.Tests.Cache
             var middleware = CreateMiddleware(cache);
             var result = await middleware.HandleGetRulesAsync(args, _ => throw new Exception("Should not call next"));
 
-            result.Should().NotBeNull();
+            result.Should().BeSameAs(rules);
         }
 
         [Fact]
         public async Task HandleGetRulesAsync_ShouldCallNextAndCache_IfNotPresent()
         {
             var cache = new Mock<ICache>();
-            var rules = new List<Rule> { new Rule("n", "r", DateTime.Now, null, Mock.Of<IContentContainer>()) };
+            var rules = new List<Rule> { new Rule("n", "r", new DateTime(2020, 1, 1), null, Mock.Of<IContentContainer>()) };
             var args = new GetRulesArgs { Ruleset = "r", DateBegin = new DateTime(2020, 1, 2), DateEnd = new DateTime(2020, 2, 3) };
-            var cacheKey = $"Regulae:Rules:{{0}}r_202012_202023";
+            var cacheKey = "Regulae:Rules:r_20200102Unspecified_20200203Unspecified";
 
             object dummy;
             cache.Setup(c => c.TryGet(cacheKey, out dummy)).Returns(false);
@@ -146,6 +146,77 @@ namespace Regulae.Tests.Cache
 
             result.Should().BeSameAs(rules);
             cache.Verify(c => c.Set(cacheKey, rules), Times.Once);
+        }
+
+        [Fact]
+        public async Task HandleGetRulesAsync_RulesChangedDuringFetch_ShouldNotKeepOutdatedRules()
+        {
+            var cache = new InMemoryCache(Guid.NewGuid().ToString());
+            var middleware = new CacheRulesSourceMiddleware(cache);
+            var rule = new Rule("n", "r", new DateTime(2020, 1, 1), null, Mock.Of<IContentContainer>());
+            var args = new GetRulesArgs { Ruleset = "r", DateBegin = new DateTime(2020, 1, 2), DateEnd = new DateTime(2020, 1, 2) };
+            IReadOnlyCollection<Rule> outdatedRules = new List<Rule>();
+            IReadOnlyCollection<Rule> updatedRules = new List<Rule> { rule };
+
+            await middleware.HandleGetRulesAsync(args, async _ =>
+            {
+                await middleware.HandleUpdateRuleAsync(new UpdateRuleArgs { Rule = rule }, _ => ValueTask.CompletedTask);
+                return outdatedRules;
+            });
+            var result = await middleware.HandleGetRulesAsync(args, _ => ValueTask.FromResult(updatedRules));
+
+            result.Should().BeSameAs(updatedRules);
+        }
+
+        [Fact]
+        public async Task HandleGetRulesAsync_SameDayDifferentTimes_ShouldFetchOnceAndFilterByTime()
+        {
+            var middleware = new CacheRulesSourceMiddleware(new InMemoryCache(Guid.NewGuid().ToString()));
+            var always = new Rule("always", "r", new DateTime(2020, 1, 1), null, Mock.Of<IContentContainer>());
+            var morning = new Rule("morning", "r", new DateTime(2020, 1, 1), new DateTime(2020, 6, 1, 12, 0, 0), Mock.Of<IContentContainer>());
+            var afternoon = new Rule("afternoon", "r", new DateTime(2020, 6, 1, 12, 0, 0), null, Mock.Of<IContentContainer>());
+            var fetches = 0;
+
+            ValueTask<IReadOnlyCollection<Rule>> GetRulesAsync(int hour)
+            {
+                var date = new DateTime(2020, 6, 1, hour, 0, 0);
+                return middleware.HandleGetRulesAsync(new GetRulesArgs { Ruleset = "r", DateBegin = date, DateEnd = date }, _ =>
+                {
+                    fetches++;
+                    return ValueTask.FromResult<IReadOnlyCollection<Rule>>(new[] { always, morning, afternoon });
+                });
+            }
+
+            (await GetRulesAsync(9)).Should().Equal(always, morning);
+            (await GetRulesAsync(12)).Should().Equal(always, afternoon);
+            fetches.Should().Be(1);
+        }
+
+        [Fact]
+        public async Task HandleGetRulesAsync_SameDayDifferentKinds_ShouldNotShareCachedRules()
+        {
+            var middleware = new CacheRulesSourceMiddleware(new InMemoryCache(Guid.NewGuid().ToString()));
+            IReadOnlyCollection<Rule> localRules = new List<Rule>();
+            IReadOnlyCollection<Rule> utcRules = new List<Rule>();
+            var localDate = new DateTime(2020, 6, 1, 0, 0, 0, DateTimeKind.Local);
+            var utcDate = new DateTime(2020, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            await middleware.HandleGetRulesAsync(new GetRulesArgs { Ruleset = "r", DateBegin = localDate, DateEnd = localDate }, _ => ValueTask.FromResult(localRules));
+            var result = await middleware.HandleGetRulesAsync(new GetRulesArgs { Ruleset = "r", DateBegin = utcDate, DateEnd = utcDate }, _ => ValueTask.FromResult(utcRules));
+
+            result.Should().BeSameAs(utcRules);
+        }
+
+        [Fact]
+        public async Task HandleGetRulesAsync_MinAndMaxDates_ShouldNotOverflow()
+        {
+            var middleware = new CacheRulesSourceMiddleware(new InMemoryCache(Guid.NewGuid().ToString()));
+            IReadOnlyCollection<Rule> rules = new[] { new Rule("n", "r", new DateTime(2020, 1, 1), null, Mock.Of<IContentContainer>()) };
+            var args = new GetRulesArgs { Ruleset = "r", DateBegin = DateTime.MinValue, DateEnd = DateTime.MaxValue };
+
+            var result = await middleware.HandleGetRulesAsync(args, _ => ValueTask.FromResult(rules));
+
+            result.Should().BeSameAs(rules);
         }
 
         [Fact]
