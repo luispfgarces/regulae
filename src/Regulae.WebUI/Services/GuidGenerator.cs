@@ -6,14 +6,12 @@ namespace Regulae.WebUI.Services
 
     internal static class GuidGenerator
     {
-        private static readonly HashAlgorithm hashAlgorithm = SHA256.Create();
-
         public static Guid GenerateFromString(string source)
         {
             ArgumentNullException.ThrowIfNull(source);
             ArgumentException.ThrowIfNullOrWhiteSpace(source);
 
-            var hashedBytes = hashAlgorithm.ComputeHash(Encoding.UTF8.GetBytes(source));
+            var hashedBytes = SHA256.HashData(Encoding.UTF8.GetBytes(source));
             return new Guid(hashedBytes[..16]);
         }
     }
