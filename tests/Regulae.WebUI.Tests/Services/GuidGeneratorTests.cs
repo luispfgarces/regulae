@@ -1,6 +1,8 @@
 namespace Regulae.WebUI.Tests.Services
 {
     using System;
+    using System.Linq;
+    using System.Threading.Tasks;
     using FluentAssertions;
     using Regulae.WebUI.Services;
     using Xunit;
@@ -29,6 +31,21 @@ namespace Regulae.WebUI.Tests.Services
             // Assert
             actual.Should().BeOfType<ArgumentNullException>();
             actual.ParamName.Should().Be("source");
+        }
+
+        [Fact]
+        public void GenerateFromString_GivenConcurrentCalls_ReturnsTheSameGuidsAsSequentialCalls()
+        {
+            // Arrange
+            var sources = Enumerable.Range(0, 100_000).Select(i => $"Source {i % 100}").ToArray();
+            var expected = sources.Take(100).ToDictionary(s => s, GuidGenerator.GenerateFromString, StringComparer.Ordinal);
+            var actual = new Guid[sources.Length];
+
+            // Act
+            Parallel.For(0, sources.Length, i => actual[i] = GuidGenerator.GenerateFromString(sources[i]));
+
+            // Assert
+            actual.SequenceEqual(sources.Select(s => expected[s])).Should().BeTrue();
         }
 
         [Theory]
