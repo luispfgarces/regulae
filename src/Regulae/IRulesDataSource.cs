@@ -61,6 +61,10 @@ namespace Regulae
         /// </summary>
         /// <param name="batch">The changes to save.</param>
         /// <returns></returns>
+        /// <exception cref="RulesConflictException">
+        /// A new priority is already used by a rule that is not in the batch, because the ruleset
+        /// was changed in the meantime. The rules engine reads the ruleset again and retries.
+        /// </exception>
         ValueTask SaveRulesAsync(RulesBatch batch);
     }
 }
