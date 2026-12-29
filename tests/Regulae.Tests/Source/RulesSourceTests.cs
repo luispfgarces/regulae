@@ -14,101 +14,6 @@ namespace Regulae.Tests.Source
     public class RulesSourceTests
     {
         [Fact]
-        public async Task AddRuleAsync_NoMiddlewares_CallsRulesDataSource()
-        {
-            // Arrange
-            var rule = CreateRule();
-
-            AddRuleArgs addRuleArgs = new()
-            {
-                Rule = rule,
-            };
-
-            var rulesSourceMiddlewares
-                = Enumerable.Empty<IRulesSourceMiddleware>();
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
-                .Returns(new ValueTask());
-
-            RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
-
-            // Act
-            await rulesSource.AddRuleAsync(addRuleArgs);
-
-            // Assert
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
-        }
-
-        [Fact]
-        public async Task AddRuleAsync_OneMiddleware_CallsMiddlewareAndRulesDataSourceAfter()
-        {
-            // Arrange
-            var rule = CreateRule();
-
-            AddRuleArgs addRuleArgs = new()
-            {
-                Rule = rule,
-            };
-
-            StubRulesSourceMiddleware middleware1 = new(nameof(middleware1), new List<string>());
-
-            IEnumerable<IRulesSourceMiddleware> rulesSourceMiddlewares = new[] { middleware1 };
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
-                .Returns(new ValueTask());
-
-            RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
-
-            // Act
-            await rulesSource.AddRuleAsync(addRuleArgs);
-
-            // Assert
-            middleware1.AddRuleCalls.Should().Be(1);
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
-        }
-
-        [Fact]
-        public async Task AddRuleAsync_TwoMiddlewares_CallsFirstMiddlewareSecondMiddlewareAfterAndRulesDataSourceByLast()
-        {
-            // Arrange
-            var rule = CreateRule();
-
-            AddRuleArgs addRuleArgs = new()
-            {
-                Rule = rule,
-            };
-
-            List<string> middlewareMessages = new();
-            StubRulesSourceMiddleware middleware1 = new(nameof(middleware1), middlewareMessages);
-            StubRulesSourceMiddleware middleware2 = new(nameof(middleware2), middlewareMessages);
-
-            IEnumerable<IRulesSourceMiddleware> rulesSourceMiddlewares = new[] { middleware1, middleware2 };
-
-            var rulesDataSource = Mock.Of<IRulesDataSource>();
-            Mock.Get(rulesDataSource)
-                .Setup(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
-                .Returns(new ValueTask());
-
-            RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
-
-            // Act
-            await rulesSource.AddRuleAsync(addRuleArgs);
-
-            // Assert
-            middleware1.AddRuleCalls.Should().Be(1);
-            middleware2.AddRuleCalls.Should().Be(1);
-            middlewareMessages.Should().ContainInOrder("Enter middleware1.", "Enter middleware2.", "Exit middleware2.", "Exit middleware1.");
-            Mock.Get(rulesDataSource)
-                .Verify(x => x.AddRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
-        }
-
-        [Fact]
         public async Task CreateRulesetAsync_NoMiddlewares_CallsRulesDataSource()
         {
             // Arrange
@@ -504,14 +409,14 @@ namespace Regulae.Tests.Source
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_NoMiddlewares_CallsRulesDataSource()
+        public async Task SaveRulesAsync_NoMiddlewares_CallsRulesDataSource()
         {
             // Arrange
-            var rule = CreateRule();
+            var batch = CreateRulesBatch();
 
-            UpdateRuleArgs updateRuleArgs = new()
+            SaveRulesArgs saveRulesArgs = new()
             {
-                Rule = rule,
+                Batch = batch,
             };
 
             var rulesSourceMiddlewares
@@ -519,28 +424,28 @@ namespace Regulae.Tests.Source
 
             var rulesDataSource = Mock.Of<IRulesDataSource>();
             Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
+                .Setup(x => x.SaveRulesAsync(batch))
                 .Returns(new ValueTask());
 
             RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
 
             // Act
-            await rulesSource.UpdateRuleAsync(updateRuleArgs);
+            await rulesSource.SaveRulesAsync(saveRulesArgs);
 
             // Assert
             Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
+                .Verify(x => x.SaveRulesAsync(batch), Times.Once());
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_OneMiddleware_CallsMiddlewareAndRulesDataSourceAfter()
+        public async Task SaveRulesAsync_OneMiddleware_CallsMiddlewareAndRulesDataSourceAfter()
         {
             // Arrange
-            var rule = CreateRule();
+            var batch = CreateRulesBatch();
 
-            UpdateRuleArgs updateRuleArgs = new()
+            SaveRulesArgs saveRulesArgs = new()
             {
-                Rule = rule,
+                Batch = batch,
             };
 
             StubRulesSourceMiddleware middleware1 = new(nameof(middleware1), new List<string>());
@@ -549,29 +454,29 @@ namespace Regulae.Tests.Source
 
             var rulesDataSource = Mock.Of<IRulesDataSource>();
             Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
+                .Setup(x => x.SaveRulesAsync(batch))
                 .Returns(new ValueTask());
 
             RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
 
             // Act
-            await rulesSource.UpdateRuleAsync(updateRuleArgs);
+            await rulesSource.SaveRulesAsync(saveRulesArgs);
 
             // Assert
-            middleware1.UpdateRulesCalls.Should().Be(1);
+            middleware1.SaveRulesCalls.Should().Be(1);
             Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
+                .Verify(x => x.SaveRulesAsync(batch), Times.Once());
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_TwoMiddlewares_CallsFirstMiddlewareSecondMiddlewareAfterAndRulesDataSourceByLast()
+        public async Task SaveRulesAsync_TwoMiddlewares_CallsFirstMiddlewareSecondMiddlewareAfterAndRulesDataSourceByLast()
         {
             // Arrange
-            var rule = CreateRule();
+            var batch = CreateRulesBatch();
 
-            UpdateRuleArgs updateRuleArgs = new()
+            SaveRulesArgs saveRulesArgs = new()
             {
-                Rule = rule,
+                Batch = batch,
             };
 
             List<string> middlewareMessages = new();
@@ -582,20 +487,20 @@ namespace Regulae.Tests.Source
 
             var rulesDataSource = Mock.Of<IRulesDataSource>();
             Mock.Get(rulesDataSource)
-                .Setup(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))))
+                .Setup(x => x.SaveRulesAsync(batch))
                 .Returns(new ValueTask());
 
             RulesSource rulesSource = new(rulesDataSource, rulesSourceMiddlewares);
 
             // Act
-            await rulesSource.UpdateRuleAsync(updateRuleArgs);
+            await rulesSource.SaveRulesAsync(saveRulesArgs);
 
             // Assert
-            middleware1.UpdateRulesCalls.Should().Be(1);
-            middleware2.UpdateRulesCalls.Should().Be(1);
+            middleware1.SaveRulesCalls.Should().Be(1);
+            middleware2.SaveRulesCalls.Should().Be(1);
             middlewareMessages.Should().ContainInOrder("Enter middleware1.", "Enter middleware2.", "Exit middleware2.", "Exit middleware1.");
             Mock.Get(rulesDataSource)
-                .Verify(x => x.UpdateRuleAsync(It.Is<Rule>((val, _) => ReferenceEquals(val, rule))), Times.Once());
+                .Verify(x => x.SaveRulesAsync(batch), Times.Once());
         }
 
         private static GetRulesArgs CreateGetRulesArgs() => new()
@@ -619,5 +524,8 @@ namespace Regulae.Tests.Source
                 .Since(DateTime.Parse("2022-11-27Z"))
                 .Build()
             .Rule;
+
+        private static RulesBatch CreateRulesBatch()
+            => new(RulesetNames.Type1.ToString(), [CreateRule()], [], new Dictionary<string, int>());
     }
 }

@@ -6,6 +6,7 @@ namespace Regulae
     using System.Linq;
     using System.Runtime.CompilerServices;
     using System.Text;
+    using System.Threading;
     using System.Threading.Tasks;
     using Regulae.Core;
     using Regulae.Evaluation;
@@ -25,6 +26,10 @@ namespace Regulae
         private readonly IRulesSource rulesSource;
         private readonly IValidatorProvider validatorProvider;
         private readonly IUpdateRuleController updateRuleController;
+
+        // Adding or updating a rule reads the existent priorities before saving the new ones, so
+        // two changes at the same time could save the same priority twice.
+        private readonly SemaphoreSlim rulesChangesLock = new(1, 1);
 
         internal RulesEngine(
             RulesEngineArgs rulesEngineArgs)
@@ -250,6 +255,19 @@ namespace Regulae
 
         private async ValueTask<OperationResult> AddRuleInternalAsync(Rule rule, RuleAddPriorityOption ruleAddPriorityOption)
         {
+            await this.rulesChangesLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await this.AddRuleExclusivelyAsync(rule, ruleAddPriorityOption).ConfigureAwait(false);
+            }
+            finally
+            {
+                _ = this.rulesChangesLock.Release();
+            }
+        }
+
+        private async ValueTask<OperationResult> AddRuleExclusivelyAsync(Rule rule, RuleAddPriorityOption ruleAddPriorityOption)
+        {
             var validateOperationResult = await this.addRuleController.ValidateAddRuleAsync(rule, ruleAddPriorityOption).ConfigureAwait(false);
             if (validateOperationResult.Errors.Count == 1 && string.Equals(validateOperationResult.Errors[0].Code, Constants.ErrorCodes.R0006, StringComparison.Ordinal) && this.Options.AutoCreateRulesets)
             {
@@ -360,14 +378,21 @@ namespace Regulae
 
         private async ValueTask<OperationResult> UpdateRuleInternalAsync(Rule rule)
         {
-            var validationResult = await this.updateRuleController.ValidateUpdateRuleAsync(rule).ConfigureAwait(false);
-            if (validationResult.IsSuccess)
+            await this.rulesChangesLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                return await this.updateRuleController.UpdateRuleAsync(rule).ConfigureAwait(false);
+                var validationResult = await this.updateRuleController.ValidateUpdateRuleAsync(rule).ConfigureAwait(false);
+                if (validationResult.IsSuccess)
+                {
+                    return await this.updateRuleController.UpdateRuleAsync(rule).ConfigureAwait(false);
+                }
+
+                return validationResult;
             }
-
-            return validationResult;
-
+            finally
+            {
+                _ = this.rulesChangesLock.Release();
+            }
         }
     }
 }

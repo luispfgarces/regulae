@@ -1,6 +1,7 @@
 namespace Regulae.Tests.Management
 {
     using System;
+    using System.Linq;
     using System.Collections.Generic;
     using System.Threading.Tasks;
     using FluentAssertions;
@@ -167,8 +168,7 @@ namespace Regulae.Tests.Management
             var existing2 = Rule.Create("e2").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule; existing2.Priority = 2;
 
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync([existing1, existing2]);
-            rulesSource.Setup(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>())).Returns(new ValueTask()).Verifiable();
-            rulesSource.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>())).Returns(new ValueTask()).Verifiable();
+            var batches = CaptureSavedBatches(rulesSource);
 
             var sut = new AddRuleController(Mock.Of<IRuleSanitizer>(), rulesSource.Object, Mock.Of<IValidatorProvider>());
 
@@ -182,8 +182,7 @@ namespace Regulae.Tests.Management
             rule.Priority.Should().Be(1);
             existing1.Priority.Should().Be(2);
             existing2.Priority.Should().Be(3);
-            rulesSource.Verify(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>()), Times.AtLeastOnce);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            AssertSingleBatch(batches, rule, ("e1", 2), ("e2", 3));
         }
 
         [Fact]
@@ -194,7 +193,7 @@ namespace Regulae.Tests.Management
             var existing1 = Rule.Create("e1").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule; existing1.Priority = 3;
             var existent = new[] { existing1 };
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync(existent);
-            rulesSource.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>())).Returns(new ValueTask()).Verifiable();
+            var batches = CaptureSavedBatches(rulesSource);
 
             var sut = new AddRuleController(Mock.Of<IRuleSanitizer>(), rulesSource.Object, Mock.Of<IValidatorProvider>());
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
@@ -206,7 +205,7 @@ namespace Regulae.Tests.Management
             result.IsSuccess.Should().BeTrue();
             existing1.Priority.Should().Be(3);
             rule.Priority.Should().Be(4);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            AssertSingleBatch(batches, rule);
         }
 
         [Fact]
@@ -215,7 +214,7 @@ namespace Regulae.Tests.Management
             // Arrange
             var rulesSource = new Mock<IRulesSource>();
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync([]);
-            rulesSource.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>())).Returns(new ValueTask()).Verifiable();
+            var batches = CaptureSavedBatches(rulesSource);
 
             var sut = new AddRuleController(Mock.Of<IRuleSanitizer>(), rulesSource.Object, Mock.Of<IValidatorProvider>());
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
@@ -226,7 +225,7 @@ namespace Regulae.Tests.Management
             // Assert
             result.IsSuccess.Should().BeTrue();
             rule.Priority.Should().Be(1);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            AssertSingleBatch(batches, rule);
         }
 
         [Fact]
@@ -237,7 +236,7 @@ namespace Regulae.Tests.Management
             var existing1 = Rule.Create("e1").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule; existing1.Priority = 1;
             var existing2 = Rule.Create("e2").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule; existing2.Priority = 5;
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync([existing1, existing2]);
-            rulesSource.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>())).Returns(new ValueTask()).Verifiable();
+            var batches = CaptureSavedBatches(rulesSource);
 
             var sut = new AddRuleController(Mock.Of<IRuleSanitizer>(), rulesSource.Object, Mock.Of<IValidatorProvider>());
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
@@ -253,7 +252,7 @@ namespace Regulae.Tests.Management
             existing1.Priority.Should().Be(1);
             existing2.Priority.Should().Be(5);
             rule.Priority.Should().Be(6);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            AssertSingleBatch(batches, rule);
         }
 
         [Fact]
@@ -265,8 +264,7 @@ namespace Regulae.Tests.Management
             var other = Rule.Create("other").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule; other.Priority = 3;
 
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync([target, other]);
-            rulesSource.Setup(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>())).Returns(new ValueTask()).Verifiable();
-            rulesSource.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>())).Returns(new ValueTask()).Verifiable();
+            var batches = CaptureSavedBatches(rulesSource);
 
             var sut = new AddRuleController(Mock.Of<IRuleSanitizer>(), rulesSource.Object, Mock.Of<IValidatorProvider>());
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
@@ -281,8 +279,25 @@ namespace Regulae.Tests.Management
             other.Priority.Should().Be(3);
             rule.Priority.Should().Be(7);
             target.Priority.Should().Be(8);
-            rulesSource.Verify(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>()), Times.AtLeastOnce);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            AssertSingleBatch(batches, rule, ("target", 8));
+        }
+
+        private static List<RulesBatch> CaptureSavedBatches(Mock<IRulesSource> rulesSource)
+        {
+            var batches = new List<RulesBatch>();
+            rulesSource.Setup(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()))
+                .Callback<SaveRulesArgs>(args => batches.Add(args.Batch))
+                .Returns(new ValueTask());
+            return batches;
+        }
+
+        private static void AssertSingleBatch(List<RulesBatch> batches, Rule addedRule, params (string Name, int Priority)[] priorityChanges)
+        {
+            var batch = batches.Should().ContainSingle().Subject;
+            batch.Ruleset.Should().Be(addedRule.Ruleset);
+            batch.RulesToAdd.Should().ContainSingle().Which.Should().BeSameAs(addedRule);
+            batch.RulesToUpdate.Should().BeEmpty();
+            batch.PriorityChanges.Should().BeEquivalentTo(priorityChanges.ToDictionary(x => x.Name, x => x.Priority));
         }
     }
 }

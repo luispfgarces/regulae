@@ -22,13 +22,6 @@ namespace Regulae.Cache
             this.cache = cache;
         }
 
-        public async ValueTask HandleAddRuleAsync(AddRuleArgs args, AddRuleDelegate next)
-        {
-            await next(args).ConfigureAwait(false);
-
-            this.EvictRules(args.Rule.Ruleset);
-        }
-
         public async ValueTask HandleCreateConditionAsync(CreateConditionArgs args, CreateConditionDelegate next)
         {
             await next(args).ConfigureAwait(false);
@@ -90,11 +83,18 @@ namespace Regulae.Cache
         public ValueTask<IReadOnlyCollection<Rule>> HandleGetRulesFilteredAsync(GetRulesFilteredArgs args, GetRulesFilteredDelegate next)
             => next(args);
 
-        public async ValueTask HandleUpdateRuleAsync(UpdateRuleArgs args, UpdateRuleDelegate next)
+        public async ValueTask HandleSaveRulesAsync(SaveRulesArgs args, SaveRulesDelegate next)
         {
-            await next(args).ConfigureAwait(false);
-
-            this.EvictRules(args.Rule.Ruleset);
+            try
+            {
+                await next(args).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Data sources without transactions may have saved part of the changes before
+                // failing, so cached rules can't be trusted after a failure.
+                this.EvictRules(args.Batch.Ruleset);
+            }
         }
 
         // The kind of the dates is part of the key, as the same day in UTC and in local time may be

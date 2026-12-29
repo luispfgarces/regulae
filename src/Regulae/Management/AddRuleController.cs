@@ -114,7 +114,6 @@ namespace Regulae.Management
                 .UsingSource(this.rulesSource)
                 .FilterPriorityFromThresholdNumberToLargestNumber(rulePriority)
                 .IncreasePriority()
-                .UpdateRules()
                 .AddRule(rule)
                 .ExecuteOperationsAsync().ConfigureAwait(false);
         }
@@ -135,7 +134,6 @@ namespace Regulae.Management
                 .UsingSource(this.rulesSource)
                 .FilterPriorityFromThresholdNumberToLargestNumber(firstPriorityToIncrement)
                 .IncreasePriority()
-                .UpdateRules()
                 .AddRule(rule)
                 .ExecuteOperationsAsync().ConfigureAwait(false);
         }
@@ -147,7 +145,6 @@ namespace Regulae.Management
             return ManagementOperations.Manage(rule.Ruleset)
                 .UsingSource(this.rulesSource)
                 .IncreasePriority()
-                .UpdateRules()
                 .AddRule(rule)
                 .ExecuteOperationsAsync();
         }

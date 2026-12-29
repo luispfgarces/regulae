@@ -10,13 +10,6 @@ namespace Regulae
     public interface IRulesDataSource
     {
         /// <summary>
-        /// Adds a new rule to data source.
-        /// </summary>
-        /// <param name="rule">The rule.</param>
-        /// <returns></returns>
-        ValueTask AddRuleAsync(Rule rule);
-
-        /// <summary>
         /// Creates a new condition on the data source.
         /// </summary>
         /// <param name="name">The condition.</param>
@@ -61,10 +54,13 @@ namespace Regulae
         ValueTask<IReadOnlyDictionary<string, Ruleset>> GetRulesetsAsync();
 
         /// <summary>
-        /// Updates the existent rule on data source.
+        /// Saves a set of changes to the rules of a ruleset. The data source manages its own
+        /// transaction, and must save all the changes or none of them whenever the underlying
+        /// database is able to. If priorities must be unique, the safe order is: all the priority
+        /// changes in a single statement, then the updated rules, and then the new rules.
         /// </summary>
-        /// <param name="rule">The rule.</param>
+        /// <param name="batch">The changes to save.</param>
         /// <returns></returns>
-        ValueTask UpdateRuleAsync(Rule rule);
+        ValueTask SaveRulesAsync(RulesBatch batch);
     }
 }

@@ -111,8 +111,7 @@ The persistence layer provides the primary interface for rule/condition creation
 ```
 
 **IRulesSource Interface** (`src/Regulae/Source/IRulesSource.cs`) defines the public API surface with operations for:
-- `AddRuleAsync`: Create a new rule with validation
-- `UpdateRuleAsync`: Modify or remove existing rule
+- `SaveRulesAsync`: Save the rules added, updated and moved by one operation, all together
 - `CreateConditionAsync`: Add data conditions
 - `CreateRulesetAsync`: Group rules into logical sets
 - `GetConditionsAsync`, `GetRulesAsync`, `GetRulesetsAsync`: Retrieve stored data
@@ -124,14 +123,13 @@ The persistence layer provides the primary interface for rule/condition creation
 ### IRulesDataSource
 
 **IRulesDataSource Interface** (`src/Regulae/IRulesDataSource.cs`) defines the public API surface with operations for a particular persistence provider. Exposed methods are:
-- `AddRuleAsync`: Add a new rule to be persisted
 - `CreateConditionAsync`: Add a condition to be persisted
 - `CreateRulesetAsync`: Add a ruleset to be persisted
 - `GetConditionsAsync`: Gets all conditions available
 - `GetRulesAsync`: Gets rules for a particular ruleset in a dates interval
 - `GetRulesByAsync`: Gets rules for various filters
 - `GetRulesetsAsync`: Gets all rulesets available
-- `UpdateRuleAsync`: Persists changes to an existent rule
+- `SaveRulesAsync`: Persists a batch of new rules, updated rules and priority changes. Each provider manages its own transaction
 
 ### Persistence Providers
 

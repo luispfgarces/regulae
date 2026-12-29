@@ -7,7 +7,7 @@ The MongoDB data source provider enables persistent storage of rules in a MongoD
 - **Persistent Storage**: Rules survive application restarts and can be shared across instances.
 - **Flexible Content**: Supports complex objects via BSON serialization.
 - **Scalable**: Suitable for production environments with high rule volumes.
-- **ACID Compliance**: Benefits from MongoDB's transactional guarantees.
+- **Transactions**: Adding or moving a rule changes several documents, which are saved in a single transaction on replica sets and sharded clusters. Standalone servers do not support transactions, so a failure there can leave only part of the changes saved.
 
 ## Basic Setup
 

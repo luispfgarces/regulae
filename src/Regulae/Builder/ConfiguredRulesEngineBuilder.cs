@@ -74,7 +74,7 @@ namespace Regulae.Builder
                 .MapValidatorFor(new RuleValidator(rulesSource, rulesEngineOptions))
                 .MapValidatorFor(new RuleAddPriorityOptionValidator(rulesSource));
             var addRuleController = new AddRuleController(ruleSanitizer, rulesSource, validationProvider);
-            var updateRuleController = new UpdateRuleController(rulesSource, validationProvider);
+            var updateRuleController = new UpdateRuleController(ruleSanitizer, rulesSource, validationProvider);
             var rulesEngineArgs = new RulesEngineArgs
             {
                 AddRuleController = addRuleController,

@@ -11,6 +11,7 @@ namespace Regulae.Management
     {
         private readonly List<IManagementOperation> managementOperations;
         private readonly string ruleset;
+        private readonly RulesBatchBuilder rulesBatchBuilder;
         private readonly IRulesSource rulesSource;
 
         public ManagementOperationsController(IRulesSource rulesSource, string ruleset)
@@ -19,11 +20,12 @@ namespace Regulae.Management
             ArgumentNullException.ThrowIfNull(rulesSource);
             this.managementOperations = [];
             this.ruleset = ruleset;
+            this.rulesBatchBuilder = new RulesBatchBuilder(ruleset);
             this.rulesSource = rulesSource;
         }
 
         public ManagementOperationsController AddRule(Rule rule)
-            => this.AddOperation(new AddRuleManagementOperation(this.rulesSource, rule));
+            => this.AddOperation(new AddRuleManagementOperation(this.rulesBatchBuilder, rule));
 
         public async ValueTask ExecuteOperationsAsync()
         {
@@ -37,6 +39,13 @@ namespace Regulae.Management
             {
                 rulesIntermediateResult = await managementOperation.ApplyAsync(rulesIntermediateResult).ConfigureAwait(false);
             }
+
+            // Operations only collect changes, which are all saved together.
+            var saveRulesArgs = new SaveRulesArgs
+            {
+                Batch = this.rulesBatchBuilder.Build(),
+            };
+            await this.rulesSource.SaveRulesAsync(saveRulesArgs).ConfigureAwait(false);
         }
 
         public ManagementOperationsController FilterPriorityFromThresholdNumberToLargestNumber(int thresholdPriority)
@@ -46,16 +55,13 @@ namespace Regulae.Management
             => this.AddOperation(new FilterPrioritiesRangeManagementOperation(updatedRule));
 
         public ManagementOperationsController IncreasePriority()
-            => this.AddOperation(new ReOrganizePrioritiesManagementOperation(1));
+            => this.AddOperation(new ReOrganizePrioritiesManagementOperation(this.rulesBatchBuilder, 1));
 
         public ManagementOperationsController ReOrganizePrioritiesUsingUpdatedRule(Rule updatedRule)
-            => this.AddOperation(new ReOrganizePrioritiesManagementOperation(updatedRule));
+            => this.AddOperation(new ReOrganizePrioritiesManagementOperation(this.rulesBatchBuilder, updatedRule));
 
         public ManagementOperationsController SetRuleForUpdate(Rule updatedRule)
-            => this.AddOperation(new SetRuleForUpdateManagementOperation(updatedRule));
-
-        public ManagementOperationsController UpdateRules()
-            => this.AddOperation(new UpdateRulesManagementOperation(this.rulesSource));
+            => this.AddOperation(new SetRuleForUpdateManagementOperation(this.rulesBatchBuilder, updatedRule));
 
         private ManagementOperationsController AddOperation(IManagementOperation managementOperation)
         {

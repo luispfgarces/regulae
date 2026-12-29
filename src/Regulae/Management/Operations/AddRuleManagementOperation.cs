@@ -4,31 +4,25 @@ namespace Regulae.Management.Operations
     using System.Threading.Tasks;
     using Regulae;
     using Regulae.Management;
-    using Regulae.Source;
 
     internal sealed class AddRuleManagementOperation : IManagementOperation
     {
         private readonly Rule rule;
-        private readonly IRulesSource rulesSource;
+        private readonly RulesBatchBuilder rulesBatchBuilder;
 
-        public AddRuleManagementOperation(IRulesSource rulesSource, Rule rule)
+        public AddRuleManagementOperation(RulesBatchBuilder rulesBatchBuilder, Rule rule)
         {
-            this.rulesSource = rulesSource;
+            this.rulesBatchBuilder = rulesBatchBuilder;
             this.rule = rule;
         }
 
-        public async ValueTask<IEnumerable<Rule>> ApplyAsync(IEnumerable<Rule> rules)
+        public ValueTask<IEnumerable<Rule>> ApplyAsync(IEnumerable<Rule> rules)
         {
-            var addRuleArgs = new AddRuleArgs
-            {
-                Rule = this.rule,
-            };
-
-            await this.rulesSource.AddRuleAsync(addRuleArgs).ConfigureAwait(false);
+            this.rulesBatchBuilder.AddRule(this.rule);
 
             var rulesResult = new List<Rule>(rules) { this.rule };
 
-            return rulesResult;
+            return new ValueTask<IEnumerable<Rule>>(rulesResult);
         }
     }
 }

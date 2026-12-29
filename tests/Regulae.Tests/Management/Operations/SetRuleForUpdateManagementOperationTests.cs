@@ -3,6 +3,7 @@ namespace Regulae.Tests.Management.Operations
     using System.Threading.Tasks;
     using FluentAssertions;
     using Regulae;
+    using Regulae.Management;
     using Regulae.Management.Operations;
     using Xunit;
 
@@ -20,7 +21,7 @@ namespace Regulae.Tests.Management.Operations
             var updated = Rule.Create("a").InRuleset("rs").SetContent("updated").Since(System.DateTime.UtcNow).Build().Rule;
             updated.Priority = 9;
 
-            var op = new SetRuleForUpdateManagementOperation(updated);
+            var op = new SetRuleForUpdateManagementOperation(new RulesBatchBuilder("rs"), updated);
 
             // Act
             var result = await op.ApplyAsync([r1, r2]);

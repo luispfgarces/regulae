@@ -20,22 +20,6 @@ namespace Regulae.Providers.InMemory
             this.rulesets = new ConcurrentDictionary<string, RulesetDataModel>(StringComparer.Ordinal);
         }
 
-        public void AddRule(RuleDataModel ruleDataModel)
-        {
-            var rulesetRules = this.GetRulesCollectionByRuleset(ruleDataModel.Ruleset);
-
-            lock (rulesetRules)
-            {
-                if (rulesetRules.Exists(r => string.Equals(r.Name, ruleDataModel.Name, StringComparison.Ordinal)))
-                {
-                    throw new InvalidOperationException($"Rule with name '{ruleDataModel.Name}' already exists.");
-                }
-
-                AddRuleInternal(rulesetRules, ruleDataModel);
-                _ = this.rulesetsRulesSnapshots.TryRemove(ruleDataModel.Ruleset, out _);
-            }
-        }
-
         public void CreateCondition(string condition, DataTypes dataType)
         {
             var conditionModel = new ConditionDataModel
@@ -62,7 +46,7 @@ namespace Regulae.Providers.InMemory
         }
 
         public IReadOnlyCollection<RuleDataModel> GetAllRules()
-            => this.rulesets.SelectMany(kvp => kvp.Value.Rules).ToArray();
+            => this.rulesets.Keys.SelectMany(this.GetRulesBy).ToArray();
 
         public IReadOnlyDictionary<string, ConditionDataModel> GetConditions() => this.conditions;
 
@@ -87,34 +71,50 @@ namespace Regulae.Providers.InMemory
         public IReadOnlyCollection<RulesetDataModel> GetRulesets()
             => this.rulesets.Values.ToImmutableArray();
 
-        public void UpdateRule(RuleDataModel ruleDataModel)
+        public void SaveRules(
+            string ruleset,
+            IReadOnlyDictionary<string, int> priorityChanges,
+            IReadOnlyCollection<RuleDataModel> rulesToUpdate,
+            IReadOnlyCollection<RuleDataModel> rulesToAdd)
         {
-            var rulesetRules = this.GetRulesCollectionByRuleset(ruleDataModel.Ruleset);
+            var rulesetRules = this.GetRulesCollectionByRuleset(ruleset);
 
             lock (rulesetRules)
             {
-                var existent = rulesetRules.Find(r => string.Equals(r.Name, ruleDataModel.Name, StringComparison.Ordinal));
-                if (existent is null)
+                // Changes are applied to a copy, so a failure leaves the ruleset as it was.
+                var rulesByName = rulesetRules.ToDictionary(r => r.Name, StringComparer.Ordinal);
+
+                foreach (var (name, priority) in priorityChanges)
                 {
-                    throw new InvalidOperationException($"Rule with name '{ruleDataModel.Name}' does not exist, no update can be done.");
+                    // Stored rules are shared with snapshots, so they are replaced instead of changed.
+                    rulesByName[name] = GetExistentRule(rulesByName, name).WithPriority(priority);
                 }
 
-                rulesetRules.Remove(existent);
-                AddRuleInternal(rulesetRules, ruleDataModel);
-                _ = this.rulesetsRulesSnapshots.TryRemove(ruleDataModel.Ruleset, out _);
+                foreach (var ruleDataModel in rulesToUpdate)
+                {
+                    _ = GetExistentRule(rulesByName, ruleDataModel.Name);
+                    rulesByName[ruleDataModel.Name] = ruleDataModel;
+                }
+
+                foreach (var ruleDataModel in rulesToAdd)
+                {
+                    if (!rulesByName.TryAdd(ruleDataModel.Name, ruleDataModel))
+                    {
+                        throw new InvalidOperationException($"Rule with name '{ruleDataModel.Name}' already exists.");
+                    }
+                }
+
+                var savedRules = rulesByName.Values.OrderBy(r => r.Priority).ToArray();
+                rulesetRules.Clear();
+                rulesetRules.AddRange(savedRules);
+                this.rulesetsRulesSnapshots[ruleset] = savedRules;
             }
         }
 
-        private static void AddRuleInternal(List<RuleDataModel> rulesetRules, RuleDataModel ruleDataModel)
-        {
-            var i = 0;
-            while (i < rulesetRules.Count && rulesetRules[i].Priority < ruleDataModel.Priority)
-            {
-                i++;
-            }
-
-            rulesetRules.Insert(i, ruleDataModel);
-        }
+        private static RuleDataModel GetExistentRule(Dictionary<string, RuleDataModel> rulesByName, string name)
+            => rulesByName.TryGetValue(name, out var ruleDataModel)
+                ? ruleDataModel
+                : throw new InvalidOperationException($"Rule with name '{name}' does not exist, no update can be done.");
 
         private List<RuleDataModel> GetRulesCollectionByRuleset(string ruleset)
         {

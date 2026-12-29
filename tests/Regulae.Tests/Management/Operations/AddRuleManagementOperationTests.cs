@@ -2,20 +2,19 @@ namespace Regulae.Tests.Management.Operations
 {
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Moq;
+    using Regulae.Management;
     using Regulae.Management.Operations;
-    using Regulae.Source;
     using Xunit;
 
     public class AddRuleManagementOperationTests
     {
         [Fact]
-        public async Task ApplyAsync_AppendsRuleAndCallsDataSource()
+        public async Task ApplyAsync_AppendsRuleAndAddsItToTheBatch()
         {
             // Arrange
-            var rulesSource = new Mock<IRulesSource>();
+            var batchBuilder = new RulesBatchBuilder("rs");
             var rule = Rule.Create("r2").InRuleset("rs").SetContent("c").Since(System.DateTime.UtcNow).Build().Rule;
-            var op = new AddRuleManagementOperation(rulesSource.Object, rule);
+            var op = new AddRuleManagementOperation(batchBuilder, rule);
 
             var initial = new[] { Rule.Create("a").InRuleset("rs").SetContent("c").Since(System.DateTime.UtcNow).Build().Rule };
 
@@ -24,7 +23,7 @@ namespace Regulae.Tests.Management.Operations
 
             // Assert
             result.Should().Contain(rule);
-            rulesSource.Verify(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()), Times.Once);
+            batchBuilder.Build().RulesToAdd.Should().ContainSingle().Which.Should().BeSameAs(rule);
         }
     }
 }

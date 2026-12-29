@@ -31,7 +31,7 @@ namespace Regulae.Tests.Management
             validatorProvider.Setup(v => v.GetValidatorFor<Rule>())
                 .Returns(ruleValidator.Object);
 
-            var sut = new UpdateRuleController(rulesSource, validatorProvider.Object);
+            var sut = new UpdateRuleController(CreateSanitizer(), rulesSource, validatorProvider.Object);
 
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
 
@@ -59,7 +59,7 @@ namespace Regulae.Tests.Management
             validatorProvider.Setup(v => v.GetValidatorFor<Rule>())
                 .Returns(ruleValidator.Object);
 
-            var sut = new UpdateRuleController(rulesSource, validatorProvider.Object);
+            var sut = new UpdateRuleController(CreateSanitizer(), rulesSource, validatorProvider.Object);
 
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
 
@@ -79,13 +79,14 @@ namespace Regulae.Tests.Management
             var rulesSource = new Mock<IRulesSource>();
             rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>()))
                 .ReturnsAsync([rule]);
-            rulesSource.Setup(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>()))
-                .Returns(new ValueTask())
-                .Verifiable();
+            RulesBatch batch = null;
+            rulesSource.Setup(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()))
+                .Callback<SaveRulesArgs>(args => batch = args.Batch)
+                .Returns(new ValueTask());
 
             var validatorProvider = Mock.Of<IValidatorProvider>();
 
-            var sut = new UpdateRuleController(rulesSource.Object, validatorProvider);
+            var sut = new UpdateRuleController(CreateSanitizer(), rulesSource.Object, validatorProvider);
 
             var updated = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Until(DateTime.UtcNow.AddHours(2)).Build().Rule;
 
@@ -94,7 +95,51 @@ namespace Regulae.Tests.Management
 
             // Assert
             result.IsSuccess.Should().BeTrue();
-            rulesSource.Verify(x => x.UpdateRuleAsync(It.IsAny<UpdateRuleArgs>()), Times.Once);
+            rulesSource.Verify(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()), Times.Once);
+            batch.RulesToUpdate.Should().ContainSingle().Which.Should().BeSameAs(updated);
+            batch.RulesToAdd.Should().BeEmpty();
+            batch.PriorityChanges.Should().BeEmpty();
+        }
+
+        [Theory]
+        [InlineData(1, 3, new[] { "r1:3", "r2:1", "r3:2" })]
+        [InlineData(4, 2, new[] { "r4:2", "r2:3", "r3:4" })]
+        [InlineData(2, 9, new[] { "r2:9", "r3:2", "r4:3" })]
+        public async Task UpdateRuleAsync_PriorityChanged_SavesAllPriorityChangesInOneBatch(int from, int to, string[] expectedChanges)
+        {
+            // Arrange
+            Rule[] rules = [CreateRule(1), CreateRule(2), CreateRule(3), CreateRule(4)];
+            var rulesSource = new Mock<IRulesSource>();
+            rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>())).ReturnsAsync(rules);
+            RulesBatch batch = null;
+            rulesSource.Setup(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()))
+                .Callback<SaveRulesArgs>(args => batch = args.Batch)
+                .Returns(new ValueTask());
+            var sut = new UpdateRuleController(CreateSanitizer(), rulesSource.Object, Mock.Of<IValidatorProvider>());
+            var updated = CreateRule(from);
+            updated.Priority = to;
+
+            // Act
+            await sut.UpdateRuleAsync(updated);
+
+            // Assert
+            rulesSource.Verify(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()), Times.Once);
+            batch.PriorityChanges.Select(x => $"{x.Key}:{x.Value}").Should().BeEquivalentTo(expectedChanges);
+            batch.RulesToUpdate.Should().ContainSingle().Which.Should().BeSameAs(updated);
+        }
+
+        private static Rule CreateRule(int priority)
+        {
+            var rule = Rule.Create($"r{priority}").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).Build().Rule;
+            rule.Priority = priority;
+            return rule;
+        }
+
+        private static IRuleSanitizer CreateSanitizer()
+        {
+            var sanitizer = new Mock<IRuleSanitizer>();
+            sanitizer.Setup(x => x.SanitizeAsync(It.IsAny<Rule>())).ReturnsAsync(Operation.Success());
+            return sanitizer.Object;
         }
     }
 }

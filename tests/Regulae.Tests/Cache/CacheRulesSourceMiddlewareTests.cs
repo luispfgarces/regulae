@@ -15,27 +15,6 @@ namespace Regulae.Tests.Cache
             => new CacheRulesSourceMiddleware(cacheMock?.Object ?? new Mock<ICache>().Object);
 
         [Fact]
-        public async Task HandleAddRuleAsync_ShouldEvictRulesAllAndRulesetPrefix()
-        {
-            var cache = new Mock<ICache>(MockBehavior.Strict);
-            var args = new AddRuleArgs { Rule = new Rule("r", "ruleset1", DateTime.Now, null, Mock.Of<IContentContainer>()) };
-
-            cache.Setup(c => c.Evict("Regulae:Rules:All"));
-            cache.Setup(c => c.EvictMany("Regulae:Rules:ruleset1"));
-
-            var middleware = CreateMiddleware(cache);
-            var called = false;
-            await middleware.HandleAddRuleAsync(args, a =>
-            {
-                called = true;
-                return ValueTask.CompletedTask;
-            });
-
-            called.Should().BeTrue();
-            cache.VerifyAll();
-        }
-
-        [Fact]
         public async Task HandleCreateConditionAsync_ShouldEvictConditionsAll()
         {
             var cache = new Mock<ICache>(MockBehavior.Strict);
@@ -160,7 +139,7 @@ namespace Regulae.Tests.Cache
 
             await middleware.HandleGetRulesAsync(args, async _ =>
             {
-                await middleware.HandleUpdateRuleAsync(new UpdateRuleArgs { Rule = rule }, _ => ValueTask.CompletedTask);
+                await middleware.HandleSaveRulesAsync(CreateSaveRulesArgs("r"), _ => ValueTask.CompletedTask);
                 return outdatedRules;
             });
             var result = await middleware.HandleGetRulesAsync(args, _ => ValueTask.FromResult(updatedRules));
@@ -268,17 +247,17 @@ namespace Regulae.Tests.Cache
         }
 
         [Fact]
-        public async Task HandleUpdateRuleAsync_ShouldEvictRulesAllAndRulesetPrefix()
+        public async Task HandleSaveRulesAsync_ShouldEvictRulesAllAndRulesetPrefix()
         {
             var cache = new Mock<ICache>(MockBehavior.Strict);
-            var args = new UpdateRuleArgs { Rule = new Rule("r", "ruleset1", DateTime.Now, null, Mock.Of<IContentContainer>()) };
+            var args = CreateSaveRulesArgs("ruleset1");
 
             cache.Setup(c => c.Evict("Regulae:Rules:All"));
             cache.Setup(c => c.EvictMany("Regulae:Rules:ruleset1"));
 
             var middleware = CreateMiddleware(cache);
             var called = false;
-            await middleware.HandleUpdateRuleAsync(args, a =>
+            await middleware.HandleSaveRulesAsync(args, a =>
             {
                 called = true;
                 return ValueTask.CompletedTask;
@@ -287,6 +266,23 @@ namespace Regulae.Tests.Cache
             called.Should().BeTrue();
             cache.VerifyAll();
         }
+
+        [Fact]
+        public async Task HandleSaveRulesAsync_SaveFails_ShouldEvictRulesAndRethrow()
+        {
+            var cache = new Mock<ICache>(MockBehavior.Strict);
+            cache.Setup(c => c.Evict("Regulae:Rules:All"));
+            cache.Setup(c => c.EvictMany("Regulae:Rules:ruleset1"));
+            var middleware = CreateMiddleware(cache);
+
+            var act = async () => await middleware.HandleSaveRulesAsync(CreateSaveRulesArgs("ruleset1"), _ => throw new InvalidOperationException("Failed midway."));
+
+            await act.Should().ThrowAsync<InvalidOperationException>();
+            cache.VerifyAll();
+        }
+
+        private static SaveRulesArgs CreateSaveRulesArgs(string ruleset)
+            => new() { Batch = new RulesBatch(ruleset, [], [], new Dictionary<string, int>()) };
 
         private delegate void TryGetCallback(string key, out object value);
     }
