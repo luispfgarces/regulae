@@ -6,10 +6,6 @@ namespace Regulae.Source
 
     internal interface IRulesSourceMiddleware
     {
-        ValueTask HandleAddRuleAsync(
-            AddRuleArgs args,
-            AddRuleDelegate next);
-
         ValueTask HandleCreateConditionAsync(
             CreateConditionArgs args,
             CreateConditionDelegate next);
@@ -34,8 +30,8 @@ namespace Regulae.Source
             GetRulesFilteredArgs args,
             GetRulesFilteredDelegate next);
 
-        ValueTask HandleUpdateRuleAsync(
-            UpdateRuleArgs args,
-            UpdateRuleDelegate next);
+        ValueTask HandleSaveRulesAsync(
+            SaveRulesArgs args,
+            SaveRulesDelegate next);
     }
 }

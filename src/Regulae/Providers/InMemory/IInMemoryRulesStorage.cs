@@ -5,8 +5,6 @@ namespace Regulae.Providers.InMemory
 
     internal interface IInMemoryRulesStorage
     {
-        void AddRule(RuleDataModel ruleDataModel);
-
         void CreateCondition(string name, DataTypes dataType);
 
         void CreateRuleset(string name);
@@ -19,6 +17,10 @@ namespace Regulae.Providers.InMemory
 
         IReadOnlyCollection<RulesetDataModel> GetRulesets();
 
-        void UpdateRule(RuleDataModel ruleDataModel);
+        void SaveRules(
+            string ruleset,
+            IReadOnlyDictionary<string, int> priorityChanges,
+            IReadOnlyCollection<RuleDataModel> rulesToUpdate,
+            IReadOnlyCollection<RuleDataModel> rulesToAdd);
     }
 }

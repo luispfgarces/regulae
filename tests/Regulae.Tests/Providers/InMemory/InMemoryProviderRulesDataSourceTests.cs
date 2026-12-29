@@ -19,70 +19,6 @@ namespace Regulae.Tests.Providers.InMemory
             [Mock.Of<IInMemoryRulesStorage>(), null]
         ];
 
-        [Fact]
-        public async Task AddRuleAsync_GivenNullRule_ThrowsArgumentNullException()
-        {
-            // Arrange
-            Rule rule = null;
-
-            var inMemoryRulesStorage = Mock.Of<IInMemoryRulesStorage>();
-            var ruleFactory = Mock.Of<IRuleFactory>();
-
-            Mock.Get(ruleFactory)
-                .Setup(x => x.CreateRule(rule))
-                .Verifiable();
-
-            Mock.Get(inMemoryRulesStorage)
-                .Setup(x => x.AddRule(It.IsAny<RuleDataModel>()))
-                .Verifiable();
-
-            var inMemoryProviderRulesDataSource
-                = new InMemoryProviderRulesDataSource(inMemoryRulesStorage, ruleFactory);
-
-            // Act
-            var argumentNullException = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-                await inMemoryProviderRulesDataSource.AddRuleAsync(rule));
-
-            // Assert
-            argumentNullException.Should().NotBeNull();
-            argumentNullException.ParamName.Should().Be(nameof(rule));
-        }
-
-        [Fact]
-        public async Task AddRuleAsync_GivenRule_ConvertsToRuleDataModelAndAddsToDataSource()
-        {
-            // Arrange
-            var rule = new Rule("Test rule", "Test ruleset", DateTime.UtcNow, null, new ObjectContentContainer(new object()));
-            var ruleDataModel = new RuleDataModel
-            {
-                Content = new object(),
-                DateBegin = DateTime.UtcNow,
-                Name = "Test",
-                Ruleset = "TestRuleset",
-            };
-
-            var inMemoryRulesStorage = Mock.Of<IInMemoryRulesStorage>();
-            var ruleFactory = Mock.Of<IRuleFactory>();
-
-            Mock.Get(ruleFactory)
-                .Setup(x => x.CreateRule(rule))
-                .Returns(ruleDataModel)
-                .Verifiable();
-
-            Mock.Get(inMemoryRulesStorage)
-                .Setup(x => x.AddRule(ruleDataModel))
-                .Verifiable();
-
-            var inMemoryProviderRulesDataSource
-                = new InMemoryProviderRulesDataSource(inMemoryRulesStorage, ruleFactory);
-
-            // Act
-            await inMemoryProviderRulesDataSource.AddRuleAsync(rule);
-
-            // Assert
-            Mock.VerifyAll(Mock.Get(inMemoryRulesStorage), Mock.Get(ruleFactory));
-        }
-
         [Theory]
         [MemberData(nameof(CtorArguments))]
         public void Ctor_GivenNullParameters_ThrowsArgumentNullException(object param1, object param2)
@@ -100,67 +36,45 @@ namespace Regulae.Tests.Providers.InMemory
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_GivenNullRule_ThrowsArgumentNullException()
+        public async Task SaveRulesAsync_GivenNullBatch_ThrowsArgumentNullException()
         {
             // Arrange
-            Rule rule = null;
-
-            var inMemoryRulesStorage = Mock.Of<IInMemoryRulesStorage>();
-            var ruleFactory = Mock.Of<IRuleFactory>();
-
-            Mock.Get(ruleFactory)
-                .Setup(x => x.CreateRule(rule))
-                .Verifiable();
-
-            Mock.Get(inMemoryRulesStorage)
-                .Setup(x => x.UpdateRule(It.IsAny<RuleDataModel>()))
-                .Verifiable();
-
-            var inMemoryProviderRulesDataSource
-                = new InMemoryProviderRulesDataSource(inMemoryRulesStorage, ruleFactory);
+            var dataSource = new InMemoryProviderRulesDataSource(Mock.Of<IInMemoryRulesStorage>(), Mock.Of<IRuleFactory>());
 
             // Act
-            var argumentNullException = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
-                await inMemoryProviderRulesDataSource.UpdateRuleAsync(rule));
+            var act = async () => await dataSource.SaveRulesAsync(null);
 
             // Assert
-            argumentNullException.Should().NotBeNull();
-            argumentNullException.ParamName.Should().Be(nameof(rule));
+            await act.Should().ThrowAsync<ArgumentNullException>().WithParameterName("batch");
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_GivenRule_ConvertsToRuleDataModelAndUpdatesOnDataSource()
+        public async Task SaveRulesAsync_GivenBatch_ConvertsRulesAndSavesThemTogether()
         {
             // Arrange
-            var rule = new Rule("Test rule", "Test ruleset", DateTime.UtcNow, null, new ObjectContentContainer(new object()));
-            var ruleDataModel = new RuleDataModel
-            {
-                Content = new object(),
-                DateBegin = DateTime.UtcNow,
-                Name = "Test",
-                Ruleset = "TestRuleset",
-            };
+            var ruleToAdd = new Rule("Added", "Test ruleset", DateTime.UtcNow, null, new ObjectContentContainer(new object()));
+            var ruleToUpdate = new Rule("Updated", "Test ruleset", DateTime.UtcNow, null, new ObjectContentContainer(new object()));
+            var addedDataModel = new RuleDataModel { Content = new object(), DateBegin = DateTime.UtcNow, Name = "Added", Ruleset = "Test ruleset" };
+            var updatedDataModel = new RuleDataModel { Content = new object(), DateBegin = DateTime.UtcNow, Name = "Updated", Ruleset = "Test ruleset" };
+            var priorityChanges = new Dictionary<string, int> { ["Other"] = 2 };
 
-            var inMemoryRulesStorage = Mock.Of<IInMemoryRulesStorage>();
-            var ruleFactory = Mock.Of<IRuleFactory>();
-
-            Mock.Get(ruleFactory)
-                .Setup(x => x.CreateRule(rule))
-                .Returns(ruleDataModel)
-                .Verifiable();
-
-            Mock.Get(inMemoryRulesStorage)
-                .Setup(x => x.UpdateRule(ruleDataModel))
-                .Verifiable();
-
-            var inMemoryProviderRulesDataSource
-                = new InMemoryProviderRulesDataSource(inMemoryRulesStorage, ruleFactory);
+            var ruleFactory = new Mock<IRuleFactory>();
+            ruleFactory.Setup(x => x.CreateRule(ruleToAdd)).Returns(addedDataModel);
+            ruleFactory.Setup(x => x.CreateRule(ruleToUpdate)).Returns(updatedDataModel);
+            var storage = new Mock<IInMemoryRulesStorage>();
+            var dataSource = new InMemoryProviderRulesDataSource(storage.Object, ruleFactory.Object);
 
             // Act
-            await inMemoryProviderRulesDataSource.UpdateRuleAsync(rule);
+            await dataSource.SaveRulesAsync(new RulesBatch("Test ruleset", [ruleToAdd], [ruleToUpdate], priorityChanges));
 
             // Assert
-            Mock.VerifyAll(Mock.Get(inMemoryRulesStorage), Mock.Get(ruleFactory));
+            storage.Verify(
+                x => x.SaveRules(
+                    "Test ruleset",
+                    priorityChanges,
+                    It.Is<IReadOnlyCollection<RuleDataModel>>(r => r.Single() == updatedDataModel),
+                    It.Is<IReadOnlyCollection<RuleDataModel>>(r => r.Single() == addedDataModel)),
+                Times.Once());
         }
 
         [Fact]

@@ -27,26 +27,6 @@ namespace Regulae.Providers.InMemory
             this.rulesetsRulesCache = new ConcurrentDictionary<string, RulesetRulesCacheEntry>(StringComparer.Ordinal);
         }
 
-        /// <summary>
-        /// Adds a new rule to data source.
-        /// </summary>
-        /// <param name="rule">The rule.</param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentNullException">rule</exception>
-        public ValueTask AddRuleAsync(Rule rule)
-        {
-            if (rule is null)
-            {
-                throw new ArgumentNullException(nameof(rule));
-            }
-
-            var ruleDataModel = this.ruleFactory.CreateRule(rule);
-
-            this.inMemoryRulesStorage.AddRule(ruleDataModel);
-
-            return new ValueTask();
-        }
-
         /// <inheritdoc/>
         public ValueTask CreateConditionAsync(string name, DataTypes dataType)
         {
@@ -190,21 +170,20 @@ namespace Regulae.Providers.InMemory
         }
 
         /// <summary>
-        /// Updates the existent rule on data source.
+        /// Saves a set of changes to the rules of a ruleset. Either all changes are saved, or none.
         /// </summary>
-        /// <param name="rule">The rule.</param>
+        /// <param name="batch">The changes to save.</param>
         /// <returns></returns>
-        /// <exception cref="ArgumentNullException">rule</exception>
-        public ValueTask UpdateRuleAsync(Rule rule)
+        /// <exception cref="ArgumentNullException">batch</exception>
+        public ValueTask SaveRulesAsync(RulesBatch batch)
         {
-            if (rule is null)
-            {
-                throw new ArgumentNullException(nameof(rule));
-            }
+            ArgumentNullException.ThrowIfNull(batch);
 
-            var newRuleDataModel = this.ruleFactory.CreateRule(rule);
-
-            this.inMemoryRulesStorage.UpdateRule(newRuleDataModel);
+            this.inMemoryRulesStorage.SaveRules(
+                batch.Ruleset,
+                batch.PriorityChanges,
+                batch.RulesToUpdate.Select(r => this.ruleFactory.CreateRule(r)).ToArray(),
+                batch.RulesToAdd.Select(r => this.ruleFactory.CreateRule(r)).ToArray());
 
             return new ValueTask();
         }

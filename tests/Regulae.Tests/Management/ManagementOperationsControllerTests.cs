@@ -1,6 +1,7 @@
 namespace Regulae.Tests.Management
 {
     using System;
+    using System.Linq;
     using System.Threading.Tasks;
     using Moq;
     using Regulae;
@@ -21,7 +22,7 @@ namespace Regulae.Tests.Management
             rulesSourceMock.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>()))
                 .ReturnsAsync([]);
 
-            rulesSourceMock.Setup(x => x.AddRuleAsync(It.IsAny<AddRuleArgs>()))
+            rulesSourceMock.Setup(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()))
                 .Returns(new ValueTask())
                 .Verifiable();
 
@@ -33,7 +34,7 @@ namespace Regulae.Tests.Management
 
             // Assert
             rulesSourceMock.Verify(x => x.GetRulesFilteredAsync(It.Is<GetRulesFilteredArgs>(g => g.Ruleset == ruleset)), Times.Once);
-            rulesSourceMock.Verify(x => x.AddRuleAsync(It.Is<AddRuleArgs>(a => ReferenceEquals(a.Rule, rule))), Times.Once);
+            rulesSourceMock.Verify(x => x.SaveRulesAsync(It.Is<SaveRulesArgs>(a => ReferenceEquals(a.Batch.RulesToAdd.Single(), rule))), Times.Once);
         }
     }
 }

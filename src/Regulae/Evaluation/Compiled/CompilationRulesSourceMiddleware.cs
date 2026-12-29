@@ -20,15 +20,6 @@ namespace Regulae.Evaluation.Compiled
             this.compiledConditionsCache = compiledConditionsCache;
         }
 
-        public async ValueTask HandleAddRuleAsync(
-            AddRuleArgs args,
-            AddRuleDelegate next)
-        {
-            this.Compile(args.Rule);
-
-            await next(args).ConfigureAwait(false);
-        }
-
         public ValueTask HandleCreateConditionAsync(CreateConditionArgs args, CreateConditionDelegate next) => next(args);
 
         public ValueTask HandleCreateRulesetAsync(CreateRulesetArgs args, CreateRulesetDelegate next) => next(args);
@@ -41,11 +32,21 @@ namespace Regulae.Evaluation.Compiled
 
         public ValueTask<IReadOnlyCollection<Rule>> HandleGetRulesFilteredAsync(GetRulesFilteredArgs args, GetRulesFilteredDelegate next) => next(args);
 
-        public async ValueTask HandleUpdateRuleAsync(
-            UpdateRuleArgs args,
-            UpdateRuleDelegate next)
+        public async ValueTask HandleSaveRulesAsync(
+            SaveRulesArgs args,
+            SaveRulesDelegate next)
         {
-            this.Compile(args.Rule);
+            // Rules for which only the priority changes keep their conditions, so there is nothing
+            // to compile for them.
+            foreach (var rule in args.Batch.RulesToUpdate)
+            {
+                this.Compile(rule);
+            }
+
+            foreach (var rule in args.Batch.RulesToAdd)
+            {
+                this.Compile(rule);
+            }
 
             await next(args).ConfigureAwait(false);
         }

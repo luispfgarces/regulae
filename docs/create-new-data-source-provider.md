@@ -3,15 +3,29 @@ In case you need to support other databases, you'll have to implement your own d
 ```csharp
 public interface IRulesDataSource
 {
-    Task AddRuleAsync(Rule rule);
+    ValueTask CreateConditionAsync(string name, DataTypes dataType);
 
-    Task<IEnumerable<Rule>> GetRulesAsync(string ruleset, DateTime dateBegin, DateTime dateEnd);
+    ValueTask CreateRulesetAsync(string name);
 
-    Task<IEnumerable<Rule>> GetRulesByAsync(RulesFilterArgs rulesFilterArgs);
+    ValueTask<IReadOnlyDictionary<string, Condition>> GetConditionsAsync();
 
-    Task UpdateRuleAsync(Rule rule);
+    ValueTask<IReadOnlyCollection<Rule>> GetRulesAsync(string ruleset, DateTime dateBegin, DateTime dateEnd);
+
+    ValueTask<IReadOnlyCollection<Rule>> GetRulesByAsync(RulesFilterArgs rulesFilterArgs);
+
+    ValueTask<IReadOnlyDictionary<string, Ruleset>> GetRulesetsAsync();
+
+    ValueTask SaveRulesAsync(RulesBatch batch);
 }
 ```
+
+Adding or moving a rule usually changes the priority of others. `#!csharp SaveRulesAsync` receives all those changes in a single `#!csharp RulesBatch`:
+
+- `RulesToAdd`: the new rules.
+- `RulesToUpdate`: the existent rules to replace, identified by name.
+- `PriorityChanges`: every priority that changes, by rule name. It includes the ones of rules in `RulesToUpdate`.
+
+Your provider manages its own transaction. Save all the changes or none of them, if your database is able to. If your database enforces unique priorities, apply all the priority changes in a single statement, then the updated rules, and then the new rules.
 
 You'll have to map each condition type defined by you to a data type on your rules data source. The ones available are:
 

@@ -6,33 +6,26 @@ namespace Regulae.Source
 
     internal sealed class RulesSource : IRulesSource
     {
-        private readonly AddRuleDelegate addRuleDelegate;
         private readonly CreateConditionDelegate createConditionDelegate;
         private readonly CreateRulesetDelegate createRulesetDelegate;
         private readonly GetConditionsDelegate getConditionsDelegate;
         private readonly GetRulesDelegate getRulesDelegate;
         private readonly GetRulesetsDelegate getRulesetsDelegate;
         private readonly GetRulesFilteredDelegate getRulesFilteredDelegate;
-        private readonly UpdateRuleDelegate updateRuleDelegate;
+        private readonly SaveRulesDelegate saveRulesDelegate;
 
         public RulesSource(
             IRulesDataSource rulesDataSource,
             IEnumerable<IRulesSourceMiddleware> middlewares)
         {
             var middlewaresLinkedList = new LinkedList<IRulesSourceMiddleware>(middlewares);
-            this.addRuleDelegate = CreateAddRulePipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.createConditionDelegate = CreateCreateConditionPipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.createRulesetDelegate = CreateCreateRulesetPipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.getConditionsDelegate = CreateGetConditionsPipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.getRulesetsDelegate = CreateGetRulesetsPipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.getRulesDelegate = CreateGetRulesPipelineDelegate(rulesDataSource, middlewaresLinkedList);
             this.getRulesFilteredDelegate = CreateGetRulesFilteredPipelineDelegate(rulesDataSource, middlewaresLinkedList);
-            this.updateRuleDelegate = CreateUpdateRulePipelineDelegate(rulesDataSource, middlewaresLinkedList);
-        }
-
-        public ValueTask AddRuleAsync(AddRuleArgs args)
-        {
-            return this.addRuleDelegate(args);
+            this.saveRulesDelegate = CreateSaveRulesPipelineDelegate(rulesDataSource, middlewaresLinkedList);
         }
 
         public ValueTask CreateConditionAsync(CreateConditionArgs args)
@@ -65,33 +58,9 @@ namespace Regulae.Source
             return this.getRulesFilteredDelegate(args);
         }
 
-        public ValueTask UpdateRuleAsync(UpdateRuleArgs args)
+        public ValueTask SaveRulesAsync(SaveRulesArgs args)
         {
-            return this.updateRuleDelegate(args);
-        }
-
-        private static AddRuleDelegate CreateAddRulePipelineDelegate(
-            IRulesDataSource rulesDataSource,
-            LinkedList<IRulesSourceMiddleware> middlewares)
-        {
-            AddRuleDelegate action = (args) => rulesDataSource.AddRuleAsync(args.Rule);
-
-            if (middlewares.Count > 0)
-            {
-                var middlewareNode = middlewares.Last;
-
-                while (middlewareNode is { })
-                {
-                    var middleware = middlewareNode.Value;
-                    var immutableAction = action;
-                    action = (args) => middleware.HandleAddRuleAsync(args, immutableAction);
-
-                    // Get previous middleware node.
-                    middlewareNode = middlewareNode.Previous;
-                }
-            }
-
-            return action;
+            return this.saveRulesDelegate(args);
         }
 
         private static CreateConditionDelegate CreateCreateConditionPipelineDelegate(
@@ -251,12 +220,12 @@ namespace Regulae.Source
             return action;
         }
 
-        private static UpdateRuleDelegate CreateUpdateRulePipelineDelegate(
+        private static SaveRulesDelegate CreateSaveRulesPipelineDelegate(
             IRulesDataSource rulesDataSource,
             LinkedList<IRulesSourceMiddleware> middlewares)
         {
-            UpdateRuleDelegate action =
-                (args) => rulesDataSource.UpdateRuleAsync(args.Rule);
+            SaveRulesDelegate action =
+                (args) => rulesDataSource.SaveRulesAsync(args.Batch);
 
             if (middlewares.Count > 0)
             {
@@ -266,7 +235,7 @@ namespace Regulae.Source
                 {
                     var middleware = middlewareNode.Value;
                     var immutableAction = action;
-                    action = (args) => middleware.HandleUpdateRuleAsync(args, immutableAction);
+                    action = (args) => middleware.HandleSaveRulesAsync(args, immutableAction);
 
                     // Get previous middleware node.
                     middlewareNode = middlewareNode.Previous;

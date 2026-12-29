@@ -1,6 +1,7 @@
 namespace Regulae.Tests.Providers.InMemory
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using FluentAssertions;
     using Regulae;
@@ -59,7 +60,7 @@ namespace Regulae.Tests.Providers.InMemory
         }
 
         [Fact]
-        public void AddRule_AddsAndOrdersByPriority_AndThrowsOnDuplicateName()
+        public void SaveRules_AddsAndOrdersByPriority_AndThrowsOnDuplicateName()
         {
             // Arrange
             var storage = new InMemoryRulesStorage();
@@ -71,9 +72,9 @@ namespace Regulae.Tests.Providers.InMemory
             var r3 = new RuleDataModel { Name = "C", Priority = 7, DateBegin = now.AddDays(-1), Ruleset = "rset", Content = new object() };
 
             // Act 1
-            storage.AddRule(r1);
-            storage.AddRule(r2);
-            storage.AddRule(r3);
+            AddRule(storage, r1);
+            AddRule(storage, r2);
+            AddRule(storage, r3);
 
             // Assert 1
             var rules = storage.GetRulesBy("rset").ToList();
@@ -85,14 +86,14 @@ namespace Regulae.Tests.Providers.InMemory
 
             // Act 2 - try to add rule with
             // duplicate name
-            Action act = () => storage.AddRule(new RuleDataModel { Name = "A", Priority = 1, DateBegin = DateTime.UtcNow, Ruleset = "rset", Content = new object() });
+            Action act = () => AddRule(storage, new RuleDataModel { Name = "A", Priority = 1, DateBegin = DateTime.UtcNow, Ruleset = "rset", Content = new object() });
 
             // Assert 2
             act.Should().Throw<InvalidOperationException>();
         }
 
         [Fact]
-        public void UpdateRule_ReplacesAndReorders_ThrowsWhenNotExist()
+        public void SaveRules_ReplacesAndReorders_ThrowsWhenNotExist()
         {
             // Arrange
             var storage = new InMemoryRulesStorage();
@@ -101,14 +102,14 @@ namespace Regulae.Tests.Providers.InMemory
             var now = DateTime.UtcNow;
             var r1 = new RuleDataModel { Name = "A", Priority = 1, DateBegin = now.AddDays(-1), Ruleset = "rsu", Content = new object() };
             var r2 = new RuleDataModel { Name = "B", Priority = 2, DateBegin = now.AddDays(-1), Ruleset = "rsu", Content = new object() };
-            storage.AddRule(r1);
-            storage.AddRule(r2);
+            AddRule(storage, r1);
+            AddRule(storage, r2);
 
             // update A to priority 5
             var updated = new RuleDataModel { Name = "A", Priority = 5, DateBegin = now.AddDays(-1), Ruleset = "rsu", Content = new object() };
 
             // Act 1
-            storage.UpdateRule(updated);
+            UpdateRule(storage, updated);
 
             // Assert 1
             var rules = storage.GetRulesBy("rsu").ToList();
@@ -116,7 +117,7 @@ namespace Regulae.Tests.Providers.InMemory
             rules[1].Name.Should().Be("A");
 
             // Act 2 - try to update non-existing rule
-            Action act = () => storage.UpdateRule(new RuleDataModel { Name = "X", Priority = 1, DateBegin = DateTime.UtcNow, Ruleset = "rsu", Content = new object() });
+            Action act = () => UpdateRule(storage, new RuleDataModel { Name = "X", Priority = 1, DateBegin = DateTime.UtcNow, Ruleset = "rsu", Content = new object() });
 
             // Assert 2
             act.Should().Throw<InvalidOperationException>();
@@ -129,14 +130,14 @@ namespace Regulae.Tests.Providers.InMemory
             var storage = new InMemoryRulesStorage();
             storage.CreateRuleset("rsn");
             var now = DateTime.UtcNow;
-            storage.AddRule(new RuleDataModel { Name = "A", Priority = 1, DateBegin = now, Ruleset = "rsn", Content = new object() });
+            AddRule(storage, new RuleDataModel { Name = "A", Priority = 1, DateBegin = now, Ruleset = "rsn", Content = new object() });
 
             // Act
             var snapshot1 = storage.GetRulesBy("rsn");
             var snapshot2 = storage.GetRulesBy("rsn");
-            storage.AddRule(new RuleDataModel { Name = "B", Priority = 2, DateBegin = now, Ruleset = "rsn", Content = new object() });
+            AddRule(storage, new RuleDataModel { Name = "B", Priority = 2, DateBegin = now, Ruleset = "rsn", Content = new object() });
             var snapshot3 = storage.GetRulesBy("rsn");
-            storage.UpdateRule(new RuleDataModel { Name = "A", Priority = 3, DateBegin = now, Ruleset = "rsn", Content = new object() });
+            UpdateRule(storage, new RuleDataModel { Name = "A", Priority = 3, DateBegin = now, Ruleset = "rsn", Content = new object() });
             var snapshot4 = storage.GetRulesBy("rsn");
 
             // Assert
@@ -160,5 +161,66 @@ namespace Regulae.Tests.Providers.InMemory
             // Assert
             act.Should().Throw<InvalidOperationException>();
         }
+
+        [Fact]
+        public void SaveRules_FailsMidway_KeepsRulesetAsItWas()
+        {
+            // Arrange
+            var storage = new InMemoryRulesStorage();
+            storage.CreateRuleset("rs");
+            AddRule(storage, CreateRule("A", 1));
+            AddRule(storage, CreateRule("B", 2));
+            var snapshotBefore = storage.GetRulesBy("rs");
+
+            // Act
+            Action act = () => storage.SaveRules(
+                "rs",
+                new Dictionary<string, int> { ["A"] = 2, ["B"] = 3 },
+                [],
+                [CreateRule("C", 1), CreateRule("B", 4)]);
+
+            // Assert
+            act.Should().Throw<InvalidOperationException>();
+            storage.GetRulesBy("rs").Should().BeSameAs(snapshotBefore);
+            storage.GetAllRules().Select(r => $"{r.Name}:{r.Priority}").Should().Equal("A:1", "B:2");
+        }
+
+        [Fact]
+        public void SaveRules_PriorityChanges_DoNotChangeEarlierSnapshots()
+        {
+            // Arrange
+            var storage = new InMemoryRulesStorage();
+            storage.CreateRuleset("rs");
+            AddRule(storage, CreateRule("A", 1));
+            AddRule(storage, CreateRule("B", 2));
+            var snapshotBefore = storage.GetRulesBy("rs");
+
+            // Act
+            storage.SaveRules("rs", new Dictionary<string, int> { ["A"] = 2, ["B"] = 1 }, [], []);
+
+            // Assert
+            snapshotBefore.Select(r => $"{r.Name}:{r.Priority}").Should().Equal("A:1", "B:2");
+            storage.GetRulesBy("rs").Select(r => $"{r.Name}:{r.Priority}").Should().Equal("B:1", "A:2");
+        }
+
+        [Fact]
+        public void SaveRules_PriorityChangeOfMissingRule_Throws()
+        {
+            var storage = new InMemoryRulesStorage();
+            storage.CreateRuleset("rs");
+
+            Action act = () => storage.SaveRules("rs", new Dictionary<string, int> { ["X"] = 1 }, [], []);
+
+            act.Should().Throw<InvalidOperationException>();
+        }
+
+        private static void AddRule(InMemoryRulesStorage storage, RuleDataModel rule)
+            => storage.SaveRules(rule.Ruleset, new Dictionary<string, int>(), [], [rule]);
+
+        private static RuleDataModel CreateRule(string name, int priority)
+            => new() { Name = name, Priority = priority, DateBegin = DateTime.UtcNow, Ruleset = "rs", Content = new object() };
+
+        private static void UpdateRule(InMemoryRulesStorage storage, RuleDataModel rule)
+            => storage.SaveRules(rule.Ruleset, new Dictionary<string, int>(), [rule], []);
     }
 }

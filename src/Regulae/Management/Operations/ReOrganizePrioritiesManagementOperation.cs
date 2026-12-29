@@ -10,16 +10,19 @@ namespace Regulae.Management.Operations
     internal sealed class ReOrganizePrioritiesManagementOperation : IManagementOperation
     {
         private int priorityMoveFactor;
+        private readonly RulesBatchBuilder rulesBatchBuilder;
         private readonly Rule? updatedRule;
 
-        public ReOrganizePrioritiesManagementOperation(int priorityMoveFactor)
+        public ReOrganizePrioritiesManagementOperation(RulesBatchBuilder rulesBatchBuilder, int priorityMoveFactor)
         {
+            this.rulesBatchBuilder = rulesBatchBuilder;
             this.priorityMoveFactor = priorityMoveFactor;
             this.updatedRule = null;
         }
 
-        public ReOrganizePrioritiesManagementOperation(Rule updatedRule)
+        public ReOrganizePrioritiesManagementOperation(RulesBatchBuilder rulesBatchBuilder, Rule updatedRule)
         {
+            this.rulesBatchBuilder = rulesBatchBuilder;
             this.priorityMoveFactor = 0;
             this.updatedRule = updatedRule;
         }
@@ -39,10 +42,17 @@ namespace Regulae.Management.Operations
 
             if (this.priorityMoveFactor != 0)
             {
-                foreach (var rule in rules)
+                // Rules are materialized, as filters by priority would otherwise be applied again to
+                // the changed priorities.
+                var reorganizedRules = rules.ToList();
+                foreach (var rule in reorganizedRules)
                 {
-                    rule.Priority += this.priorityMoveFactor;
+                    var isUpdatedRule = this.updatedRule is not null && string.Equals(rule.Name, this.updatedRule.Name, StringComparison.Ordinal);
+                    rule.Priority = isUpdatedRule ? this.updatedRule!.Priority : rule.Priority + this.priorityMoveFactor;
+                    this.rulesBatchBuilder.ChangePriority(rule.Name, rule.Priority);
                 }
+
+                return new ValueTask<IEnumerable<Rule>>(reorganizedRules);
             }
 
             return new ValueTask<IEnumerable<Rule>>(rules);

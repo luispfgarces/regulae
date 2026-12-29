@@ -30,16 +30,16 @@ namespace Regulae.Tests.Evaluation.Compiled
         }
 
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
+        public async Task HandleSaveRulesAsync_GivenAddedRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
         {
             // Arrange
             var rule = (Rule)CreateTestRule(withCondition: true).Rule;
-            var args = new AddRuleArgs { Rule = rule };
+            var args = CreateSaveRulesArgs(rulesToAdd: [rule]);
             var nextDelegateWasInvoked = false;
             var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            await middleware.HandleAddRuleAsync(args, _ =>
+            await middleware.HandleSaveRulesAsync(args, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
@@ -52,16 +52,16 @@ namespace Regulae.Tests.Evaluation.Compiled
         }
 
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWithoutConditions_ProceedsWithoutCompiling()
+        public async Task HandleSaveRulesAsync_GivenAddedRuleWithoutConditions_ProceedsWithoutCompiling()
         {
             // Arrange
             var rule = (Rule)CreateTestRule(withCondition: false).Rule;
-            var args = new AddRuleArgs { Rule = rule };
+            var args = CreateSaveRulesArgs(rulesToAdd: [rule]);
             var nextDelegateWasInvoked = false;
             var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            await middleware.HandleAddRuleAsync(args, _ =>
+            await middleware.HandleSaveRulesAsync(args, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
@@ -74,7 +74,7 @@ namespace Regulae.Tests.Evaluation.Compiled
         }
 
         [Fact]
-        public async Task HandleAddRuleAsync_GivenRuleWhoseConditionsFailToCompile_ThrowsAndDoesNotProceed()
+        public async Task HandleSaveRulesAsync_GivenAddedRuleWhoseConditionsFailToCompile_ThrowsAndDoesNotProceed()
         {
             // Arrange
             var failingExpressionBuilder = Mock.Of<IRuleConditionsExpressionBuilder>();
@@ -87,7 +87,7 @@ namespace Regulae.Tests.Evaluation.Compiled
             var middleware = new CompilationRulesSourceMiddleware(cache);
 
             // Act
-            var act = async () => await middleware.HandleAddRuleAsync(new AddRuleArgs { Rule = rule }, _ =>
+            var act = async () => await middleware.HandleSaveRulesAsync(CreateSaveRulesArgs(rulesToAdd: [rule]), _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
@@ -142,16 +142,16 @@ namespace Regulae.Tests.Evaluation.Compiled
         }
 
         [Fact]
-        public async Task HandleUpdateRuleAsync_GivenRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
+        public async Task HandleSaveRulesAsync_GivenUpdatedRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
         {
             // Arrange
             var rule = (Rule)CreateTestRule(withCondition: true).Rule;
-            var args = new UpdateRuleArgs { Rule = rule };
+            var args = CreateSaveRulesArgs(rulesToUpdate: [rule]);
             var nextDelegateWasInvoked = false;
             var middleware = new CompilationRulesSourceMiddleware(this.compiledConditionsCache);
 
             // Act
-            await middleware.HandleUpdateRuleAsync(args, _ =>
+            await middleware.HandleSaveRulesAsync(args, _ =>
             {
                 nextDelegateWasInvoked = true;
                 return new ValueTask();
@@ -162,6 +162,9 @@ namespace Regulae.Tests.Evaluation.Compiled
             rule.RootCondition!.Properties.Should().BeEmpty();
             this.VerifyCompiledOnce();
         }
+
+        private static SaveRulesArgs CreateSaveRulesArgs(Rule[] rulesToAdd = null, Rule[] rulesToUpdate = null)
+            => new() { Batch = new RulesBatch(RulesetNames.Type1.ToString(), rulesToAdd ?? [], rulesToUpdate ?? [], new Dictionary<string, int>()) };
 
         private static RuleBuilderResult<RulesetNames, ConditionNames> CreateTestRule(bool withCondition)
         {

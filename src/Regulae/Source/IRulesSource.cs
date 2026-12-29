@@ -6,8 +6,6 @@ namespace Regulae.Source
 
     internal interface IRulesSource
     {
-        ValueTask AddRuleAsync(AddRuleArgs args);
-
         ValueTask CreateConditionAsync(CreateConditionArgs args);
 
         ValueTask CreateRulesetAsync(CreateRulesetArgs args);
@@ -20,6 +18,6 @@ namespace Regulae.Source
 
         ValueTask<IReadOnlyCollection<Rule>> GetRulesFilteredAsync(GetRulesFilteredArgs args);
 
-        ValueTask UpdateRuleAsync(UpdateRuleArgs args);
+        ValueTask SaveRulesAsync(SaveRulesArgs args);
     }
 }

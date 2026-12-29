@@ -9,11 +9,13 @@ namespace Regulae.Management
 
     internal class UpdateRuleController : IUpdateRuleController
     {
+        private readonly IRuleSanitizer ruleSanitizer;
         private readonly IRulesSource rulesSource;
         private readonly IValidatorProvider validatorProvider;
 
-        public UpdateRuleController(IRulesSource rulesSource, IValidatorProvider validatorProvider)
+        public UpdateRuleController(IRuleSanitizer ruleSanitizer, IRulesSource rulesSource, IValidatorProvider validatorProvider)
         {
+            this.ruleSanitizer = ruleSanitizer ?? throw new ArgumentNullException(nameof(ruleSanitizer));
             this.rulesSource = rulesSource ?? throw new ArgumentNullException(nameof(rulesSource));
             this.validatorProvider = validatorProvider ?? throw new ArgumentNullException(nameof(validatorProvider));
         }
@@ -25,7 +27,6 @@ namespace Regulae.Management
                 .FilterPrioritiesRangeUsingUpdatedRule(rule)
                 .ReOrganizePrioritiesUsingUpdatedRule(rule)
                 .SetRuleForUpdate(rule)
-                .UpdateRules()
                 .ExecuteOperationsAsync()
                 .ConfigureAwait(false);
 
@@ -44,7 +45,7 @@ namespace Regulae.Management
                 return Operation.Failure([.. validationResult.Errors.Select(ve => OperationError.Create(ve.ErrorCode, ve.ErrorMessage))]);
             }
 
-            return Operation.Success();
+            return await this.ruleSanitizer.SanitizeAsync(rule).ConfigureAwait(false);
         }
     }
 }

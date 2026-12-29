@@ -15,7 +15,6 @@ namespace Regulae.Tests.Source
             this.middlewareMessages = middlewareMessages;
         }
 
-        public int AddRuleCalls { get; private set; }
         public int CreateConditionCalls { get; private set; }
         public int CreateRulesetCalls { get; private set; }
         public int GetConditionsCalls { get; private set; }
@@ -23,17 +22,7 @@ namespace Regulae.Tests.Source
         public int GetRulesetsCalls { get; private set; }
         public int GetRulesFilteredCalls { get; private set; }
         public string Name { get; }
-        public int UpdateRulesCalls { get; private set; }
-
-        public async ValueTask HandleAddRuleAsync(
-            AddRuleArgs args,
-            AddRuleDelegate next)
-        {
-            this.AddRuleCalls++;
-            this.middlewareMessages.Add($"Enter {this.Name}.");
-            await next.Invoke(args).ConfigureAwait(false);
-            this.middlewareMessages.Add($"Exit {this.Name}.");
-        }
+        public int SaveRulesCalls { get; private set; }
 
         public async ValueTask HandleCreateConditionAsync(CreateConditionArgs args, CreateConditionDelegate next)
         {
@@ -93,11 +82,11 @@ namespace Regulae.Tests.Source
             return rules;
         }
 
-        public async ValueTask HandleUpdateRuleAsync(
-            UpdateRuleArgs args,
-            UpdateRuleDelegate next)
+        public async ValueTask HandleSaveRulesAsync(
+            SaveRulesArgs args,
+            SaveRulesDelegate next)
         {
-            this.UpdateRulesCalls++;
+            this.SaveRulesCalls++;
             this.middlewareMessages.Add($"Enter {this.Name}.");
             await next.Invoke(args).ConfigureAwait(false);
             this.middlewareMessages.Add($"Exit {this.Name}.");

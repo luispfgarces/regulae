@@ -19,5 +19,12 @@ namespace Regulae.Providers.InMemory.DataModel
         public ConditionNodeDataModel? RootCondition { get; set; }
 
         public required string Ruleset { get; set; }
+
+        public RuleDataModel WithPriority(int priority)
+        {
+            var ruleDataModel = (RuleDataModel)this.MemberwiseClone();
+            ruleDataModel.Priority = priority;
+            return ruleDataModel;
+        }
     }
 }
