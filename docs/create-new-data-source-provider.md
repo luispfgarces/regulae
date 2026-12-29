@@ -27,6 +27,8 @@ Adding or moving a rule usually changes the priority of others. `#!csharp SaveRu
 
 Your provider manages its own transaction. Save all the changes or none of them, if your database is able to. If your database enforces unique priorities, apply all the priority changes in a single statement, then the updated rules, and then the new rules.
 
+If a new priority is already used by a rule that is not in the batch, the ruleset was changed in the meantime, e.g. by another instance of your application. Throw a `#!csharp RulesConflictException`, and the rules engine reads the ruleset again and retries.
+
 You'll have to map each condition type defined by you to a data type on your rules data source. The ones available are:
 
 - Integer

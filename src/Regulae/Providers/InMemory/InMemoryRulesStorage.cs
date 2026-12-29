@@ -96,6 +96,8 @@ namespace Regulae.Providers.InMemory
                     rulesByName[ruleDataModel.Name] = ruleDataModel;
                 }
 
+                EnsureNewPrioritiesAreFree(ruleset, rulesByName, priorityChanges, rulesToAdd);
+
                 foreach (var ruleDataModel in rulesToAdd)
                 {
                     if (!rulesByName.TryAdd(ruleDataModel.Name, ruleDataModel))
@@ -108,6 +110,23 @@ namespace Regulae.Providers.InMemory
                 rulesetRules.Clear();
                 rulesetRules.AddRange(savedRules);
                 this.rulesetsRulesSnapshots[ruleset] = savedRules;
+            }
+        }
+
+        private static void EnsureNewPrioritiesAreFree(
+            string ruleset,
+            Dictionary<string, RuleDataModel> rulesByName,
+            IReadOnlyDictionary<string, int> priorityChanges,
+            IReadOnlyCollection<RuleDataModel> rulesToAdd)
+        {
+            var newPriorities = priorityChanges.Values.Concat(rulesToAdd.Select(r => r.Priority)).ToHashSet();
+
+            foreach (var rule in rulesByName.Values)
+            {
+                if (newPriorities.Contains(rule.Priority) && !priorityChanges.ContainsKey(rule.Name))
+                {
+                    throw new RulesConflictException($"Priority {rule.Priority} is already used by rule '{rule.Name}' of ruleset '{ruleset}'.");
+                }
             }
         }
 

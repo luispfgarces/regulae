@@ -19,6 +19,8 @@ namespace Regulae
     /// </summary>
     public class RulesEngine : IRulesEngine
     {
+        private const int MaxChangeRulesAttempts = 20;
+
         private readonly IAddRuleController addRuleController;
         private readonly IConditionsConverter conditionsConverter;
         private readonly IConditionsEvalEngine conditionsEvalEngine;
@@ -255,10 +257,26 @@ namespace Regulae
 
         private async ValueTask<OperationResult> AddRuleInternalAsync(Rule rule, RuleAddPriorityOption ruleAddPriorityOption)
         {
+            return await this.ChangeRulesAsync(() => this.ValidateAndAddRuleAsync(rule, ruleAddPriorityOption)).ConfigureAwait(false);
+        }
+
+        private async ValueTask<OperationResult> ChangeRulesAsync(Func<ValueTask<OperationResult>> changeRulesAsync)
+        {
             await this.rulesChangesLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                return await this.AddRuleExclusivelyAsync(rule, ruleAddPriorityOption).ConfigureAwait(false);
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        return await changeRulesAsync().ConfigureAwait(false);
+                    }
+                    catch (RulesConflictException) when (attempt < MaxChangeRulesAttempts)
+                    {
+                        // The ruleset was changed elsewhere, e.g. by another application instance.
+                        await Task.Delay(Random.Shared.Next(10, 20 * attempt)).ConfigureAwait(false);
+                    }
+                }
             }
             finally
             {
@@ -266,7 +284,7 @@ namespace Regulae
             }
         }
 
-        private async ValueTask<OperationResult> AddRuleExclusivelyAsync(Rule rule, RuleAddPriorityOption ruleAddPriorityOption)
+        private async ValueTask<OperationResult> ValidateAndAddRuleAsync(Rule rule, RuleAddPriorityOption ruleAddPriorityOption)
         {
             var validateOperationResult = await this.addRuleController.ValidateAddRuleAsync(rule, ruleAddPriorityOption).ConfigureAwait(false);
             if (validateOperationResult.Errors.Count == 1 && string.Equals(validateOperationResult.Errors[0].Code, Constants.ErrorCodes.R0006, StringComparison.Ordinal) && this.Options.AutoCreateRulesets)
@@ -378,8 +396,7 @@ namespace Regulae
 
         private async ValueTask<OperationResult> UpdateRuleInternalAsync(Rule rule)
         {
-            await this.rulesChangesLock.WaitAsync().ConfigureAwait(false);
-            try
+            return await this.ChangeRulesAsync(async () =>
             {
                 var validationResult = await this.updateRuleController.ValidateUpdateRuleAsync(rule).ConfigureAwait(false);
                 if (validationResult.IsSuccess)
@@ -388,11 +405,7 @@ namespace Regulae
                 }
 
                 return validationResult;
-            }
-            finally
-            {
-                _ = this.rulesChangesLock.Release();
-            }
+            }).ConfigureAwait(false);
         }
     }
 }

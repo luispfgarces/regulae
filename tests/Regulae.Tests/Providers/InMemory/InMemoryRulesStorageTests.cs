@@ -214,6 +214,22 @@ namespace Regulae.Tests.Providers.InMemory
             act.Should().Throw<InvalidOperationException>();
         }
 
+        [Fact]
+        public void SaveRules_NewPriorityAlreadyInUse_ThrowsConflictAndKeepsRuleset()
+        {
+            // Arrange
+            var storage = new InMemoryRulesStorage();
+            storage.CreateRuleset("rs");
+            AddRule(storage, CreateRule("A", 1));
+
+            // Act
+            Action act = () => AddRule(storage, CreateRule("B", 1));
+
+            // Assert
+            act.Should().Throw<RulesConflictException>();
+            storage.GetRulesBy("rs").Select(r => r.Name).Should().Equal("A");
+        }
+
         private static void AddRule(InMemoryRulesStorage storage, RuleDataModel rule)
             => storage.SaveRules(rule.Ruleset, new Dictionary<string, int>(), [], [rule]);
 

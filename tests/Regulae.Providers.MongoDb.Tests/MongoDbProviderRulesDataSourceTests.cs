@@ -199,11 +199,12 @@ namespace Regulae.Providers.MongoDb.Tests
         }
 
         [Theory]
-        [InlineData(ClusterType.Standalone, 2, false)]
-        [InlineData(ClusterType.ReplicaSet, 1, false)]
-        [InlineData(ClusterType.ReplicaSet, 2, true)]
-        [InlineData(ClusterType.Sharded, 2, true)]
-        public async Task SaveRulesAsync_GivenClusterType_UsesTransactionOnlyWhenNeededAndSupported(ClusterType clusterType, int writesCount, bool usesTransaction)
+        [InlineData(ClusterType.Standalone, 2, 0, false)]
+        [InlineData(ClusterType.ReplicaSet, 1, 0, false)]
+        [InlineData(ClusterType.ReplicaSet, 2, 0, true)]
+        [InlineData(ClusterType.ReplicaSet, 0, 1, true)]
+        [InlineData(ClusterType.Sharded, 2, 0, true)]
+        public async Task SaveRulesAsync_GivenClusterType_UsesTransactionOnlyWhenNeededAndSupported(ClusterType clusterType, int updatesCount, int priorityChangesCount, bool usesTransaction)
         {
             // Arrange
             var rulesCollection = new Mock<IMongoCollection<RuleDataModel>>();
@@ -216,14 +217,19 @@ namespace Regulae.Providers.MongoDb.Tests
             mongoClient.Setup(x => x.GetDatabase(It.IsAny<string>(), null)).Returns(mongoDatabase.Object);
             mongoClient.Setup(x => x.Cluster).Returns(cluster.Object);
             mongoClient.Setup(x => x.StartSessionAsync(It.IsAny<ClientSessionOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(session.Object);
+            var ruleFactory = new Mock<IRuleFactory>();
+            ruleFactory.Setup(x => x.CreateRule(It.IsAny<Rule>())).Returns<Rule>(r => new RuleDataModel { Name = r.Name });
             var dataSource = new MongoDbProviderRulesDataSource(
                 mongoClient.Object,
                 new MongoDbProviderSettings { DatabaseName = "TestDatabaseName", RulesCollectionName = "TestCollectionName" },
-                Mock.Of<IRuleFactory>());
-            var priorityChanges = Enumerable.Range(1, writesCount).ToDictionary(i => $"Rule {i}", i => i);
+                ruleFactory.Object);
+            var rulesToUpdate = Enumerable.Range(1, updatesCount)
+                .Select(i => Rule.Create($"Rule {i}").InRuleset("Ruleset").SetContent("c").Since(DateTime.UtcNow).Build().Rule)
+                .ToArray();
+            var priorityChanges = Enumerable.Range(1, priorityChangesCount).ToDictionary(i => $"Moved rule {i}", i => i);
 
             // Act
-            await dataSource.SaveRulesAsync(new RulesBatch("Ruleset", [], [], priorityChanges));
+            await dataSource.SaveRulesAsync(new RulesBatch("Ruleset", [], rulesToUpdate, priorityChanges));
 
             // Assert
             session.Verify(
@@ -233,7 +239,7 @@ namespace Regulae.Providers.MongoDb.Tests
                     It.IsAny<CancellationToken>()),
                 usesTransaction ? Times.Once() : Times.Never());
             rulesCollection.Verify(
-                x => x.BulkWriteAsync(It.Is<IEnumerable<WriteModel<RuleDataModel>>>(w => w.Count() == writesCount), It.IsAny<BulkWriteOptions>(), It.IsAny<CancellationToken>()),
+                x => x.BulkWriteAsync(It.Is<IEnumerable<WriteModel<RuleDataModel>>>(w => w.Count() == updatesCount), It.IsAny<BulkWriteOptions>(), It.IsAny<CancellationToken>()),
                 usesTransaction ? Times.Never() : Times.Once());
         }
     }

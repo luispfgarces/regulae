@@ -577,6 +577,27 @@ namespace Regulae.Tests
         }
 
         [Fact]
+        public async Task UpdateRuleAsync_RulesetChangedMeanwhile_RetriesUntilSaved()
+        {
+            // Arrange
+            Mock.Get(this.updateRuleControllerMock)
+                .Setup(x => x.ValidateUpdateRuleAsync(It.IsAny<Rule>()))
+                .ReturnsAsync(Operation.Success());
+            var attempts = 0;
+            Mock.Get(this.updateRuleControllerMock)
+                .Setup(x => x.UpdateRuleAsync(It.IsAny<Rule>()))
+                .Returns(() => ++attempts < 3 ? throw new RulesConflictException() : new ValueTask<OperationResult>(Operation.Success()));
+            var sut = this.CreateRulesEngine(RulesEngineOptions.NewWithDefaults());
+
+            // Act
+            var result = await sut.UpdateRuleAsync(CreateTestStubRule());
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            attempts.Should().Be(3);
+        }
+
+        [Fact]
         public async Task UpdateRuleAsync_GivenEmptyRuleDataSource_UpdatesRuleSuccesfully()
         {
             // Arrange

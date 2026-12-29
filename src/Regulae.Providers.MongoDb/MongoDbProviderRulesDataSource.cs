@@ -3,7 +3,9 @@ namespace Regulae.Providers.MongoDb
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading;
     using System.Threading.Tasks;
+    using MongoDB.Bson;
     using MongoDB.Driver;
     using MongoDB.Driver.Core.Clusters;
     using MongoDB.Driver.Core.Servers;
@@ -133,9 +135,16 @@ namespace Regulae.Providers.MongoDb
 
             var rulesCollection = this.mongoDatabase.GetCollection<RuleDataModel>(this.mongoDbProviderSettings.RulesCollectionName);
 
-            // A single write is always atomic, and standalone servers do not support transactions.
-            if (writes.Count == 1 || !SupportsTransactions(this.mongoClient.Cluster.Description))
+            var newPrioritiesInUseFilter = BuildNewPrioritiesInUseFilter(batch);
+
+            // A single write is always atomic, so it only needs a transaction to check priorities.
+            if ((writes.Count == 1 && newPrioritiesInUseFilter is null) || !SupportsTransactions(this.mongoClient.Cluster.Description))
             {
+                if (newPrioritiesInUseFilter is not null)
+                {
+                    ThrowIfInUse(batch.Ruleset, await rulesCollection.Find(newPrioritiesInUseFilter).AnyAsync().ConfigureAwait(false));
+                }
+
                 _ = await rulesCollection.BulkWriteAsync(writes).ConfigureAwait(false);
                 return;
             }
@@ -144,8 +153,58 @@ namespace Regulae.Providers.MongoDb
             var transactionOptions = new TransactionOptions(readPreference: ReadPreference.Primary);
             using var session = await this.mongoClient.StartSessionAsync().ConfigureAwait(false);
             _ = await session.WithTransactionAsync(
-                (s, cancellationToken) => rulesCollection.BulkWriteAsync(s, writes, cancellationToken: cancellationToken),
+                async (s, cancellationToken) =>
+                {
+                    if (newPrioritiesInUseFilter is not null)
+                    {
+                        await this.LockRulesetAsync(s, batch.Ruleset, cancellationToken).ConfigureAwait(false);
+                        ThrowIfInUse(batch.Ruleset, await rulesCollection.Find(s, newPrioritiesInUseFilter).AnyAsync(cancellationToken).ConfigureAwait(false));
+                    }
+
+                    return await rulesCollection.BulkWriteAsync(s, writes, cancellationToken: cancellationToken).ConfigureAwait(false);
+                },
                 transactionOptions).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Builds a filter for rules that already have one of the new priorities and keep it, which
+        /// means the ruleset was changed after the batch was prepared.
+        /// </summary>
+        private static FilterDefinition<RuleDataModel>? BuildNewPrioritiesInUseFilter(RulesBatch batch)
+        {
+            var newPriorities = batch.PriorityChanges.Values.Concat(batch.RulesToAdd.Select(r => r.Priority)).ToArray();
+
+            return newPriorities.Length == 0
+                ? null
+                : Builders<RuleDataModel>.Filter.And(
+                    Builders<RuleDataModel>.Filter.Eq(x => x.Ruleset, batch.Ruleset),
+                    Builders<RuleDataModel>.Filter.In(x => x.Priority, newPriorities),
+                    Builders<RuleDataModel>.Filter.Nin(x => x.Name, batch.PriorityChanges.Keys));
+        }
+
+        private static void ThrowIfInUse(string ruleset, bool newPrioritiesInUse)
+        {
+            if (newPrioritiesInUse)
+            {
+                throw new RulesConflictException($"The priorities of ruleset '{ruleset}' were changed in the meantime.");
+            }
+        }
+
+        /// <summary>
+        /// Makes transactions that change priorities of the same ruleset conflict, so that MongoDB
+        /// runs them one after the other. It uses its own collection, because earlier versions of
+        /// this package can't read rulesets with an additional field.
+        /// </summary>
+        private async Task LockRulesetAsync(IClientSessionHandle session, string ruleset, CancellationToken cancellationToken)
+        {
+            var locksCollection = this.mongoDatabase.GetCollection<BsonDocument>($"{this.mongoDbProviderSettings.RulesCollectionName}_locks");
+
+            _ = await locksCollection.UpdateOneAsync(
+                session,
+                Builders<BsonDocument>.Filter.Eq("_id", ruleset),
+                Builders<BsonDocument>.Update.Inc("Changes", 1L),
+                new UpdateOptions { IsUpsert = true },
+                cancellationToken).ConfigureAwait(false);
         }
 
         private static FilterDefinition<RuleDataModel> BuildFilterByRulesetAndDatesInterval(string ruleset, DateTime dateBegin, DateTime dateEnd)
