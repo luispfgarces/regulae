@@ -1,7 +1,9 @@
 namespace Regulae.Providers.MongoDb
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Globalization;
+    using System.Runtime.CompilerServices;
     using System.Threading.Tasks;
     using MongoDB.Bson;
     using MongoDB.Bson.Serialization;
@@ -12,15 +14,11 @@ namespace Regulae.Providers.MongoDb
 
     internal static class MongoDbRulesDataSourceInitializer
     {
-        private static bool isInitialized;
+        // Clients are weakly referenced, so that they can still be collected.
+        private static readonly ConditionalWeakTable<IMongoClient, ConcurrentDictionary<(string Database, string Rulesets, string Rules), bool>> initialized = new();
 
         public static async Task InitializeAsync(IMongoClient mongoClient, MongoDbProviderSettings mongoDbProviderSettings)
         {
-            if (isInitialized)
-            {
-                return;
-            }
-
             if (mongoClient is null)
             {
                 throw new ArgumentNullException(nameof(mongoClient));
@@ -29,6 +27,13 @@ namespace Regulae.Providers.MongoDb
             if (mongoDbProviderSettings is null)
             {
                 throw new ArgumentNullException(nameof(mongoDbProviderSettings));
+            }
+
+            var initializedByClient = initialized.GetOrCreateValue(mongoClient);
+            var initializedKey = (mongoDbProviderSettings.DatabaseName, mongoDbProviderSettings.RulesetsCollectionName, mongoDbProviderSettings.RulesCollectionName);
+            if (initializedByClient.ContainsKey(initializedKey))
+            {
+                return;
             }
 
             EnsureSerializationConfigured(mongoDbProviderSettings.GuidRepresentation);
@@ -43,9 +48,8 @@ namespace Regulae.Providers.MongoDb
             await CreateCollectionsIfNotExists(mongoDatabase, mongoDbProviderSettings).ConfigureAwait(false);
             await CreateIndexesIfNotExists(mongoDatabase, mongoDbProviderSettings).ConfigureAwait(false);
 
-            // Mark as initialized as this initialization code is never run anymore throughout the
-            // app lifecycle.
-            isInitialized = true;
+            // Building more rules engines with the same client and collections skips this code.
+            initializedByClient[initializedKey] = true;
         }
 
         internal static void EnsureSerializationConfigured(GuidRepresentation guidRepresentation)
