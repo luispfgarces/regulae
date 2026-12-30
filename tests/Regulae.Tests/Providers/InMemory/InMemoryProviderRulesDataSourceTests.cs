@@ -242,8 +242,8 @@ namespace Regulae.Tests.Providers.InMemory
             var storage = new Mock<IInMemoryRulesStorage>();
             var all = new List<RuleDataModel>
             {
-                new() { Name = "A", Ruleset = "rs1", Content = new object(), DateBegin = DateTime.UtcNow },
-                new() { Name = "B", Ruleset = "rs2", Content = new object(), DateBegin = DateTime.UtcNow },
+                new() { Name = "A", Priority = 1, Ruleset = "rs1", Content = new object(), DateBegin = DateTime.UtcNow },
+                new() { Name = "B", Priority = 2, Ruleset = "rs2", Content = new object(), DateBegin = DateTime.UtcNow },
                 new() { Name = "C", Ruleset = "rs1", Content = new object(), DateBegin = DateTime.UtcNow },
             };
             storage.Setup(s => s.GetAllRules()).Returns(all);
@@ -266,11 +266,10 @@ namespace Regulae.Tests.Providers.InMemory
             filteredName.Should().HaveCount(1);
 
             // Act 3
-            var filteredPriority = await ds.GetRulesByAsync(new RulesFilterArgs { Priority = 0 });
+            var filteredPriority = await ds.GetRulesByAsync(new RulesFilterArgs { Priority = 2 });
 
             // Assert 3
-            // none should match exact priority 0
-            filteredPriority.Should().BeEmpty();
+            filteredPriority.Should().ContainSingle().Which.Name.Should().Be("B");
         }
 
         [Fact]

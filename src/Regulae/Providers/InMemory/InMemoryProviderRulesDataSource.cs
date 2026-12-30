@@ -130,13 +130,13 @@ namespace Regulae.Providers.InMemory
                 }
 
                 if (!string.IsNullOrWhiteSpace(rulesFilterArgs.Name)
-                    && !string.Equals(ruleDataModel.Name, rulesFilterArgs.Name, StringComparison.InvariantCultureIgnoreCase))
+                    && !string.Equals(ruleDataModel.Name, rulesFilterArgs.Name, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
                 if (rulesFilterArgs.Priority.HasValue
-                    && ruleDataModel.Priority == rulesFilterArgs.Priority)
+                    && ruleDataModel.Priority != rulesFilterArgs.Priority)
                 {
                     continue;
                 }
