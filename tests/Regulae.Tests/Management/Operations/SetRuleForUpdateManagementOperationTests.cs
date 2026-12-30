@@ -10,7 +10,7 @@ namespace Regulae.Tests.Management.Operations
     public class SetRuleForUpdateManagementOperationTests
     {
         [Fact]
-        public async Task ApplyAsync_ReplacesRuleWithUpdated()
+        public async Task ApplyAsync_AppliesUpdatesToExistentRule()
         {
             // Arrange
             var r1 = Rule.Create("a").InRuleset("rs").SetContent("c").Since(System.DateTime.UtcNow).Build().Rule;
@@ -27,7 +27,9 @@ namespace Regulae.Tests.Management.Operations
             var result = await op.ApplyAsync([r1, r2]);
 
             // Assert
-            result.Should().Contain(updated);
+            var updatedRule = result.Should().ContainSingle(r => r.Name == "a").Subject;
+            updatedRule.Priority.Should().Be(9);
+            updatedRule.ContentContainer.Should().BeSameAs(r1.ContentContainer);
             result.Should().Contain(r2);
         }
     }

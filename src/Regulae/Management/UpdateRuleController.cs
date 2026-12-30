@@ -9,13 +9,11 @@ namespace Regulae.Management
 
     internal class UpdateRuleController : IUpdateRuleController
     {
-        private readonly IRuleSanitizer ruleSanitizer;
         private readonly IRulesSource rulesSource;
         private readonly IValidatorProvider validatorProvider;
 
-        public UpdateRuleController(IRuleSanitizer ruleSanitizer, IRulesSource rulesSource, IValidatorProvider validatorProvider)
+        public UpdateRuleController(IRulesSource rulesSource, IValidatorProvider validatorProvider)
         {
-            this.ruleSanitizer = ruleSanitizer ?? throw new ArgumentNullException(nameof(ruleSanitizer));
             this.rulesSource = rulesSource ?? throw new ArgumentNullException(nameof(rulesSource));
             this.validatorProvider = validatorProvider ?? throw new ArgumentNullException(nameof(validatorProvider));
         }
@@ -35,8 +33,18 @@ namespace Regulae.Management
 
         public async ValueTask<OperationResult> ValidateUpdateRuleAsync(Rule rule)
         {
+            // Changes are validated against the stored rule, as only some properties can be updated.
+            var getRulesFilteredArgs = new GetRulesFilteredArgs
+            {
+                Name = rule.Name,
+                Ruleset = rule.Ruleset,
+            };
+            var existentRules = await this.rulesSource.GetRulesFilteredAsync(getRulesFilteredArgs).ConfigureAwait(false);
+            var existentRule = existentRules.FirstOrDefault(r => string.Equals(r.Name, rule.Name, StringComparison.Ordinal));
+            var ruleToValidate = existentRule?.WithUpdatesFrom(rule) ?? rule;
+
             var ruleValidator = this.validatorProvider.GetValidatorFor<Rule>();
-            var validationContext = new ValidationContext<Rule>(rule);
+            var validationContext = new ValidationContext<Rule>(ruleToValidate);
             validationContext.RootContextData["Mode"] = "Update";
             var validationResult = await ruleValidator.ValidateAsync(validationContext).ConfigureAwait(false);
 
@@ -45,7 +53,7 @@ namespace Regulae.Management
                 return Operation.Failure([.. validationResult.Errors.Select(ve => OperationError.Create(ve.ErrorCode, ve.ErrorMessage))]);
             }
 
-            return await this.ruleSanitizer.SanitizeAsync(rule).ConfigureAwait(false);
+            return Operation.Success();
         }
     }
 }

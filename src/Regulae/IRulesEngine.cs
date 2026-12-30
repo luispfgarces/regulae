@@ -146,7 +146,8 @@ namespace Regulae
         Task<IReadOnlyCollection<Rule>> SearchAsync(SearchArgs<string, string> searchArgs);
 
         /// <summary>
-        /// Updates an existing rule.
+        /// Updates an existing rule. Only its priority, its date end and whether it is active can be
+        /// changed. Any other difference to the existing rule is ignored.
         /// </summary>
         /// <param name="rule">The rule.</param>
         /// <returns>

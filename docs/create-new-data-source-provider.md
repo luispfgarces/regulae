@@ -22,7 +22,7 @@ public interface IRulesDataSource
 Adding or moving a rule usually changes the priority of others. `#!csharp SaveRulesAsync` receives all those changes in a single `#!csharp RulesBatch`:
 
 - `RulesToAdd`: the new rules.
-- `RulesToUpdate`: the existent rules to replace, identified by name.
+- `RulesToUpdate`: the updated rules, identified by name. Only `Active`, `DateEnd` and `Priority` may be different from the stored rule.
 - `PriorityChanges`: every priority that changes, by rule name. It includes the ones of rules in `RulesToUpdate`.
 
 Your provider manages its own transaction. Save all the changes or none of them, if your database is able to. If your database enforces unique priorities, apply all the priority changes in a single statement, then the updated rules, and then the new rules.

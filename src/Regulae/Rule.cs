@@ -93,5 +93,18 @@ namespace Regulae
             Priority = this.Priority,
             RootCondition = this.RootCondition?.Clone()!,
         };
+
+        /// <summary>
+        /// Copies this rule with the changes made to another instance of it. Only the properties
+        /// that can be updated are taken: whether it is active, its date end and its priority.
+        /// </summary>
+        internal Rule WithUpdatesFrom(Rule updatedRule)
+        {
+            var rule = this.Clone();
+            rule.Active = updatedRule.Active;
+            rule.DateEnd = updatedRule.DateEnd;
+            rule.Priority = updatedRule.Priority;
+            return rule;
+        }
     }
 }
