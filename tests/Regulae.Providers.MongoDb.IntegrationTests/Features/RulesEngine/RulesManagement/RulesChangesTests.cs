@@ -77,7 +77,7 @@ namespace Regulae.Providers.MongoDb.IntegrationTests.Features.RulesEngine.RulesM
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_NewPriorityAndContent_SavesBothAndShiftsRulesInBetween()
+        public async Task UpdateRuleAsync_NewPriorityAndContent_ShiftsRulesInBetweenAndKeepsContent()
         {
             // Arrange
             await this.rulesEngine.CreateRulesetAsync("Sales");
@@ -94,7 +94,7 @@ namespace Regulae.Providers.MongoDb.IntegrationTests.Features.RulesEngine.RulesM
 
             // Assert
             result.IsSuccess.Should().BeTrue();
-            (await this.GetRulesAsync("Sales")).Should().Equal("B:1:before", "A:2:after", "C:3:before");
+            (await this.GetRulesAsync("Sales")).Should().Equal("B:1:before", "A:2:before", "C:3:before");
         }
 
         public void Dispose()

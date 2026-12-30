@@ -20,12 +20,14 @@ namespace Regulae.Management.Operations
 
         public ValueTask<IEnumerable<Rule>> ApplyAsync(IEnumerable<Rule> rules)
         {
-            this.rulesBatchBuilder.UpdateRule(this.updatedRule);
-
             var result = new List<Rule>(rules);
 
-            result.RemoveAll(r => string.Equals(r.Name, this.updatedRule.Name, StringComparison.InvariantCultureIgnoreCase));
-            result.Add(this.updatedRule);
+            var existentRule = result.Find(r => string.Equals(r.Name, this.updatedRule.Name, StringComparison.Ordinal))!;
+            var ruleToSave = existentRule.WithUpdatesFrom(this.updatedRule);
+            this.rulesBatchBuilder.UpdateRule(ruleToSave);
+
+            _ = result.Remove(existentRule);
+            result.Add(ruleToSave);
 
             return new ValueTask<IEnumerable<Rule>>(result.AsEnumerable());
         }

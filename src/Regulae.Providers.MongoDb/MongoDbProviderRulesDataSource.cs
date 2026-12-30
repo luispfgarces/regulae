@@ -249,17 +249,10 @@ namespace Regulae.Providers.MongoDb
                 Builders<RuleDataModel>.Filter.Eq(x => x.Name, name));
 
         private static UpdateDefinition<RuleDataModel> BuildRuleUpdate(RuleDataModel ruleDataModel)
-        {
-            FieldDefinition<RuleDataModel, object> contentField = "Content";
-
-            return Builders<RuleDataModel>.Update.Combine(
-                Builders<RuleDataModel>.Update.Set(contentField, (object)ruleDataModel.Content),
-                Builders<RuleDataModel>.Update.Set(r => r.DateBegin, ruleDataModel.DateBegin),
+            => Builders<RuleDataModel>.Update.Combine(
                 Builders<RuleDataModel>.Update.Set(r => r.DateEnd, ruleDataModel.DateEnd),
                 Builders<RuleDataModel>.Update.Set(r => r.Priority, ruleDataModel.Priority),
-                Builders<RuleDataModel>.Update.Set(r => r.Active, ruleDataModel.Active),
-                Builders<RuleDataModel>.Update.Set(r => r.RootCondition, ruleDataModel.RootCondition));
-        }
+                Builders<RuleDataModel>.Update.Set(r => r.Active, ruleDataModel.Active));
 
         // With a direct connection to a member of a replica set, only the server tells it is part of one.
         private static bool SupportsTransactions(ClusterDescription clusterDescription)

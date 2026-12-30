@@ -1,11 +1,13 @@
 namespace Regulae.IntegrationTests.Features.RulesEngine.RulesManagement
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using FluentAssertions;
     using Regulae;
     using Regulae.Builder;
+    using Regulae.ConditionNodes;
     using Regulae.Providers.InMemory;
     using Xunit;
 
@@ -56,21 +58,59 @@ namespace Regulae.IntegrationTests.Features.RulesEngine.RulesManagement
         }
 
         [Fact]
-        public async Task UpdateRuleAsync_ConditionDoesNotExist_ThrowsAndKeepsRule()
+        public async Task UpdateRuleAsync_RuleBuiltAgain_ChangesOnlyPriorityDateEndAndActive()
         {
             // Arrange
             var rulesEngine = await CreateRulesEngineAsync();
             await rulesEngine.AddRuleAsync(CreateRule("A", ConditionName), RuleAddPriorityOption.AtLargestNumber);
-            var updatedRule = CreateRule("A", "Missing");
-            updatedRule.Priority = 1;
+            var dateEnd = DateTime.Parse("2021-01-01Z");
+            var rebuiltRule = Rule.Create("A")
+                .InRuleset(RulesetName)
+                .SetContent("Other content")
+                .Since(DateTime.Parse("2020-06-01Z"))
+                .Until(dateEnd)
+                .ApplyWhen("Missing", Operators.Equal, "ES")
+                .Build()
+                .Rule;
+            rebuiltRule.Priority = 1;
 
             // Act
-            var act = async () => await rulesEngine.UpdateRuleAsync(updatedRule);
+            var deactivateResult = await rulesEngine.DeactivateRuleAsync(rebuiltRule);
+            var activeRulesAfterDeactivate = await SearchAllAsync(rulesEngine);
+            var activateResult = await rulesEngine.ActivateRuleAsync(rebuiltRule);
 
             // Assert
-            await act.Should().ThrowAsync<ArgumentOutOfRangeException>().WithMessage("*'Missing' does not exist*");
-            var conditions = await rulesEngine.GetUniqueConditionsAsync(RulesetName, DateTime.MinValue, DateTime.MaxValue);
-            conditions.Should().Equal(ConditionName);
+            deactivateResult.IsSuccess.Should().BeTrue();
+            activeRulesAfterDeactivate.Should().BeEmpty();
+            activateResult.IsSuccess.Should().BeTrue();
+            var rule = (await SearchAllAsync(rulesEngine)).Should().ContainSingle().Subject;
+            rule.DateEnd.Should().Be(dateEnd);
+            rule.DateBegin.Should().Be(DateTime.Parse("2020-01-01Z"));
+            rule.ContentContainer.GetContentAs<string>().Should().Be("A");
+            rule.RootCondition.Should().BeOfType<ValueConditionNode>().Which.Condition.Should().Be(ConditionName);
+        }
+
+        [Fact]
+        public async Task UpdateRuleAsync_DateEndBeforeStoredDateBegin_Fails()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+            await rulesEngine.AddRuleAsync(CreateRule("A", ConditionName), RuleAddPriorityOption.AtLargestNumber);
+            var rebuiltRule = Rule.Create("A")
+                .InRuleset(RulesetName)
+                .SetContent("A")
+                .Since(DateTime.Parse("2018-01-01Z"))
+                .Until(DateTime.Parse("2019-01-01Z"))
+                .Build()
+                .Rule;
+            rebuiltRule.Priority = 1;
+
+            // Act
+            var result = await rulesEngine.UpdateRuleAsync(rebuiltRule);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            (await SearchAllAsync(rulesEngine)).Single().DateEnd.Should().BeNull();
         }
 
         private static Rule CreateRule(string name, string conditionName) => Rule.Create(name)
@@ -91,8 +131,11 @@ namespace Regulae.IntegrationTests.Features.RulesEngine.RulesManagement
 
         private static async Task<(string Name, int Priority)[]> GetPrioritiesAsync(IRulesEngine rulesEngine)
         {
-            var rules = await rulesEngine.SearchAsync(new SearchArgs<string, string>(RulesetName, DateTime.MinValue, DateTime.MaxValue));
+            var rules = await SearchAllAsync(rulesEngine);
             return rules.OrderBy(r => r.Priority).Select(r => (r.Name, r.Priority)).ToArray();
         }
+
+        private static Task<IReadOnlyCollection<Rule>> SearchAllAsync(IRulesEngine rulesEngine)
+            => rulesEngine.SearchAsync(new SearchArgs<string, string>(RulesetName, DateTime.MinValue, DateTime.MaxValue));
     }
 }
