@@ -142,7 +142,7 @@ namespace Regulae.Tests.Evaluation.Compiled
         }
 
         [Fact]
-        public async Task HandleSaveRulesAsync_GivenUpdatedRuleWithCondition_CompilesIntoCacheWithoutChangingRuleAndProceeds()
+        public async Task HandleSaveRulesAsync_GivenUpdatedRuleWithCondition_ProceedsWithoutCompiling()
         {
             // Arrange
             var rule = (Rule)CreateTestRule(withCondition: true).Rule;
@@ -159,8 +159,8 @@ namespace Regulae.Tests.Evaluation.Compiled
 
             // Assert
             nextDelegateWasInvoked.Should().BeTrue();
-            rule.RootCondition!.Properties.Should().BeEmpty();
-            this.VerifyCompiledOnce();
+            Mock.Get(this.ruleConditionsExpressionBuilder)
+                .Verify(x => x.BuildExpression(It.IsAny<IConditionNode>(), It.IsAny<MatchModes>()), Times.Never());
         }
 
         private static SaveRulesArgs CreateSaveRulesArgs(Rule[] rulesToAdd = null, Rule[] rulesToUpdate = null)

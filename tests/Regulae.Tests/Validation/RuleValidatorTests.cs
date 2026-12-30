@@ -46,32 +46,6 @@ namespace Regulae.Tests.Validation
         }
 
         [Fact]
-        public async Task Validate_UpdateMode_NameDoesNotExist_R0008()
-        {
-            // Arrange
-            var rulesSource = new Mock<IRulesSource>();
-            rulesSource.Setup(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>()))
-                .ReturnsAsync([]);
-            rulesSource.Setup(x => x.GetRulesetsAsync(It.IsAny<GetRulesetsArgs>()))
-                .ReturnsAsync(new Dictionary<string, Ruleset> { { "rs", new Ruleset("rs", DateTime.UtcNow) } });
-
-            var options = RulesEngineOptions.NewWithDefaults();
-            var validator = new RuleValidator(rulesSource.Object, options);
-
-            var rule = new Rule("r", "rs", DateTime.UtcNow, null, new ObjectContentContainer(new object()));
-
-            var context = new FluentValidation.ValidationContext<Rule>(rule);
-            context.RootContextData["Mode"] = "Update";
-
-            // Act
-            var result = await validator.ValidateAsync(context);
-
-            // Assert
-            result.IsValid.Should().BeFalse();
-            result.Errors.Should().ContainSingle(e => e.ErrorCode == Constants.ErrorCodes.R0008);
-        }
-
-        [Fact]
         public async Task Validate_RulesetDoesNotExist_R0006()
         {
             // Arrange

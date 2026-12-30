@@ -6,9 +6,9 @@ namespace Regulae.Evaluation.Compiled
     using Regulae.Source;
 
     /// <summary>
-    /// Compiles rule conditions when rules are added or updated. This warms up the
+    /// Compiles rule conditions when rules are added. This warms up the
     /// <see cref="CompiledConditionsCache"/>, and makes rules whose conditions can't be compiled
-    /// fail on add or update rather than on their first match. Rules and the data source are not
+    /// fail on add rather than on their first match. Rules and the data source are not
     /// changed: compiled conditions are kept only in the cache.
     /// </summary>
     internal sealed class CompilationRulesSourceMiddleware : IRulesSourceMiddleware
@@ -36,13 +36,7 @@ namespace Regulae.Evaluation.Compiled
             SaveRulesArgs args,
             SaveRulesDelegate next)
         {
-            // Rules for which only the priority changes keep their conditions, so there is nothing
-            // to compile for them.
-            foreach (var rule in args.Batch.RulesToUpdate)
-            {
-                this.Compile(rule);
-            }
-
+            // Updates can't change the conditions of a rule, so only new rules are compiled.
             foreach (var rule in args.Batch.RulesToAdd)
             {
                 this.Compile(rule);

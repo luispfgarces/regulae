@@ -41,11 +41,15 @@ namespace Regulae.Management
             };
             var existentRules = await this.rulesSource.GetRulesFilteredAsync(getRulesFilteredArgs).ConfigureAwait(false);
             var existentRule = existentRules.FirstOrDefault(r => string.Equals(r.Name, rule.Name, StringComparison.Ordinal));
-            var ruleToValidate = existentRule?.WithUpdatesFrom(rule) ?? rule;
+            if (existentRule is null)
+            {
+                return Operation.Failure(OperationError.Create(
+                    Constants.ErrorCodes.R0008,
+                    $"A rule with name '{rule.Name}' does not exist for ruleset '{rule.Ruleset}'."));
+            }
 
             var ruleValidator = this.validatorProvider.GetValidatorFor<Rule>();
-            var validationContext = new ValidationContext<Rule>(ruleToValidate);
-            validationContext.RootContextData["Mode"] = "Update";
+            var validationContext = new ValidationContext<Rule>(existentRule.WithUpdatesFrom(rule));
             var validationResult = await ruleValidator.ValidateAsync(validationContext).ConfigureAwait(false);
 
             if (!validationResult.IsValid)
