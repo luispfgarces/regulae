@@ -68,7 +68,7 @@ namespace Regulae.Providers.MongoDb.Serialization
                 return Enum.GetName(type, content) ?? content;
             }
 
-            if (type == stringType || type == expandoObjectType)
+            if (type == stringType || type == expandoObjectType || IsSimpleValue(content))
             {
                 return content;
             }
@@ -128,8 +128,16 @@ namespace Regulae.Providers.MongoDb.Serialization
                 .ToDictionary(x => x.Name, StringComparer.Ordinal),
             type);
 
+        private static bool IsSimpleValue(object content)
+            => content.GetType().IsPrimitive || content is decimal or DateTime or DateTimeOffset or TimeSpan or Guid;
+
         private static object Parse(object value, Type type)
         {
+            if (type.IsInstanceOfType(value))
+            {
+                return value;
+            }
+
             if (type.IsEnum)
             {
                 return Enum.Parse(type, value.ToString());
