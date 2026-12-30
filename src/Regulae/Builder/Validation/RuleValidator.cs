@@ -61,30 +61,6 @@ namespace Regulae.Builder.Validation
                 });
             });
 
-            this.When((rule, context) => context.RootContextData.TryGetValue("Mode", out var mode) && string.Equals((string)mode, "Update", StringComparison.Ordinal), () =>
-            {
-                this.RuleFor(r => r.Name).CustomAsync(async (name, context, cancellation) =>
-                {
-                    var args = new GetRulesFilteredArgs
-                    {
-                        Name = name,
-                        Ruleset = context.InstanceToValidate.Ruleset,
-                    };
-                    var existentRules = await this.rulesSource.GetRulesFilteredAsync(args).ConfigureAwait(false);
-                    cancellation.ThrowIfCancellationRequested();
-                    if (existentRules.Count == 0)
-                    {
-                        var validationFailure = new ValidationFailure(nameof(Rule.Name), $"A rule with name '{name}' does not exist for " +
-                            $"ruleset '{context.InstanceToValidate.Ruleset}'.")
-                        {
-                            AttemptedValue = name,
-                            ErrorCode = Constants.ErrorCodes.R0008,
-                        };
-                        context.AddFailure(validationFailure);
-                    }
-                });
-            });
-
             this.RuleFor(r => r.Ruleset).CustomAsync(async (ruleset, context, cancellation) =>
             {
                 var rulesets = await this.rulesSource.GetRulesetsAsync(new GetRulesetsArgs()).ConfigureAwait(false);
