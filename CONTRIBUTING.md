@@ -25,7 +25,7 @@ Whatever you want to do, please make sure to outline sample usage scenarios so t
 
 ## I want to contribute
 
-First of all, ensure you have appropriate .Net SDK installed (.NET 10 SDK or later) and ensure you have a MongoDB instance running locally at port 27017.
+First of all, ensure you have appropriate .Net SDK installed (.NET 10 SDK or later) and ensure you have a MongoDB instance running locally at port 27017. The SQL Server tests start their own SQL Server in a container, so they need Docker running.
 
 1.  Fork repository.
 
