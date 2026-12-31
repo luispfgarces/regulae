@@ -1,0 +1,74 @@
+namespace Regulae.Providers.SqlServer.IntegrationTests
+{
+    using System;
+    using System.Threading.Tasks;
+    using DotNet.Testcontainers.Containers;
+    using Microsoft.Data.SqlClient;
+    using Testcontainers.MsSql;
+    using Xunit;
+
+    /// <summary>
+    /// Starts one SQL Server container for all the tests. Set the SQL_SERVER_IMAGE environment
+    /// variable to test with another version. Tests don't share data, because each one uses its
+    /// own database schema.
+    /// </summary>
+    public sealed class SqlServerFixture : IAsyncLifetime
+    {
+        private const int MaxStarts = 3;
+
+        private MsSqlContainer? container;
+
+        public string ConnectionString { get; private set; } = string.Empty;
+
+        public async Task DisposeAsync()
+        {
+            if (this.container is not null)
+            {
+                await this.container.DisposeAsync();
+            }
+        }
+
+        public async Task ExecuteAsync(string sql)
+        {
+            await using var connection = new SqlConnection(this.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            _ = await command.ExecuteNonQueryAsync();
+        }
+
+        public async Task InitializeAsync()
+        {
+            var image = Environment.GetEnvironmentVariable("SQL_SERVER_IMAGE") ?? "mcr.microsoft.com/mssql/server:2025-latest";
+
+            // SQL Server 2025 sometimes crashes while its container starts, before any test runs.
+            for (var start = 1; this.container is null; start++)
+            {
+                var newContainer = new MsSqlBuilder(image).Build();
+                try
+                {
+                    await newContainer.StartAsync();
+                    this.container = newContainer;
+                }
+                catch (ContainerNotRunningException) when (start < MaxStarts)
+                {
+                    await newContainer.DisposeAsync();
+                }
+            }
+
+            this.ConnectionString = this.container.GetConnectionString();
+        }
+
+        public SqlServerProviderSettings NewSettings(SchemaManagement schemaManagement = SchemaManagement.CreateOrUpgrade) => new()
+        {
+            ConnectionString = this.ConnectionString,
+            SchemaName = $"test_{Guid.NewGuid():N}",
+            SchemaManagement = schemaManagement,
+        };
+    }
+
+    [CollectionDefinition(Name)]
+    public sealed class SqlServerCollection : ICollectionFixture<SqlServerFixture>
+    {
+        public const string Name = "SQL Server";
+    }
+}
