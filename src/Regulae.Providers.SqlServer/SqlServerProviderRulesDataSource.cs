@@ -37,10 +37,10 @@ namespace Regulae.Providers.SqlServer
 
             using var connection = await this.OpenConnectionAsync().ConfigureAwait(false);
             using var command = new SqlCommand(
-                $"INSERT INTO [{this.schemaName}].[Conditions] ([Name], [DataType], [Creation]) VALUES (@Name, @DataType, @Creation);", connection);
+                $"INSERT INTO [{this.schemaName}].[Conditions] ([Name], [DataType], [Created], [Updated]) VALUES (@Name, @DataType, @Now, @Now);", connection);
             AddName(command, "@Name", name);
             command.Parameters.Add("@DataType", SqlDbType.VarChar, 20).Value = dataType.ToString();
-            AddDate(command, "@Creation", DateTime.UtcNow);
+            AddDate(command, "@Now", DateTime.UtcNow);
 
             try
             {
@@ -59,9 +59,9 @@ namespace Regulae.Providers.SqlServer
 
             using var connection = await this.OpenConnectionAsync().ConfigureAwait(false);
             using var command = new SqlCommand(
-                $"INSERT INTO [{this.schemaName}].[Rulesets] ([Name], [Creation]) VALUES (@Name, @Creation);", connection);
+                $"INSERT INTO [{this.schemaName}].[Rulesets] ([Name], [Created], [Updated]) VALUES (@Name, @Now, @Now);", connection);
             AddName(command, "@Name", name);
-            AddDate(command, "@Creation", DateTime.UtcNow);
+            AddDate(command, "@Now", DateTime.UtcNow);
 
             try
             {
@@ -76,7 +76,7 @@ namespace Regulae.Providers.SqlServer
         public async ValueTask<IReadOnlyDictionary<string, Condition>> GetConditionsAsync()
         {
             using var connection = await this.OpenConnectionAsync().ConfigureAwait(false);
-            using var command = new SqlCommand($"SELECT [Name], [Creation], [DataType] FROM [{this.schemaName}].[Conditions];", connection);
+            using var command = new SqlCommand($"SELECT [Name], [Created], [DataType] FROM [{this.schemaName}].[Conditions];", connection);
             using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
 
             var conditions = new Dictionary<string, Condition>(StringComparer.Ordinal);
@@ -133,7 +133,7 @@ namespace Regulae.Providers.SqlServer
         public async ValueTask<IReadOnlyDictionary<string, Ruleset>> GetRulesetsAsync()
         {
             using var connection = await this.OpenConnectionAsync().ConfigureAwait(false);
-            using var command = new SqlCommand($"SELECT [Name], [Creation] FROM [{this.schemaName}].[Rulesets];", connection);
+            using var command = new SqlCommand($"SELECT [Name], [Created] FROM [{this.schemaName}].[Rulesets];", connection);
             using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
 
             var rulesets = new Dictionary<string, Ruleset>(StringComparer.Ordinal);
@@ -163,19 +163,21 @@ namespace Regulae.Providers.SqlServer
             {
                 var rulesetId = await this.LockRulesetAsync(transaction, batch.Ruleset).ConfigureAwait(false);
 
+                var now = DateTime.UtcNow;
+
                 if (batch.PriorityChanges.Count > 0)
                 {
-                    await this.ChangePrioritiesAsync(transaction, rulesetId, batch).ConfigureAwait(false);
+                    await this.ChangePrioritiesAsync(transaction, rulesetId, batch, now).ConfigureAwait(false);
                 }
 
                 foreach (var rule in batch.RulesToUpdate)
                 {
-                    await this.UpdateRuleAsync(transaction, rulesetId, rule).ConfigureAwait(false);
+                    await this.UpdateRuleAsync(transaction, rulesetId, rule, now).ConfigureAwait(false);
                 }
 
                 foreach (var rule in batch.RulesToAdd)
                 {
-                    await this.AddRuleAsync(transaction, rulesetId, rule).ConfigureAwait(false);
+                    await this.AddRuleAsync(transaction, rulesetId, rule, now).ConfigureAwait(false);
                 }
 
                 await transaction.CommitAsync().ConfigureAwait(false);
@@ -202,13 +204,15 @@ namespace Regulae.Providers.SqlServer
         private static bool IsDuplicateKey(SqlException exception)
             => exception.Number is DuplicateKeyInConstraint or DuplicateKeyInIndex;
 
-        private async Task AddRuleAsync(SqlTransaction transaction, int rulesetId, Rule rule)
+        private async Task AddRuleAsync(SqlTransaction transaction, int rulesetId, Rule rule, DateTime now)
         {
             using var command = CreateCommand(transaction, $"""
-                INSERT INTO [{this.schemaName}].[Rules] ([RulesetId], [Name], [DateBegin], [DateEnd], [Priority], [Active], [Content], [RootCondition])
-                VALUES (@RulesetId, @Name, @DateBegin, @DateEnd, @Priority, @Active, @Content, @RootCondition);
+                INSERT INTO [{this.schemaName}].[Rules]
+                    ([RulesetId], [Name], [DateBegin], [DateEnd], [Priority], [Active], [Content], [RootCondition], [Created], [Updated])
+                VALUES (@RulesetId, @Name, @DateBegin, @DateEnd, @Priority, @Active, @Content, @RootCondition, @Now, @Now);
                 """);
             command.Parameters.Add("@RulesetId", SqlDbType.Int).Value = rulesetId;
+            AddDate(command, "@Now", now);
             AddName(command, "@Name", rule.Name);
             AddDate(command, "@DateBegin", rule.DateBegin);
             AddDate(command, "@DateEnd", rule.DateEnd);
@@ -227,18 +231,19 @@ namespace Regulae.Providers.SqlServer
             }
         }
 
-        private async Task ChangePrioritiesAsync(SqlTransaction transaction, int rulesetId, RulesBatch batch)
+        private async Task ChangePrioritiesAsync(SqlTransaction transaction, int rulesetId, RulesBatch batch, DateTime now)
         {
             // Uniqueness is checked at the end of the statement, so rules can swap priorities.
             using var command = CreateCommand(transaction, $"""
                 UPDATE r
-                SET r.[Priority] = c.[Priority]
+                SET r.[Priority] = c.[Priority], r.[Updated] = @Now
                 FROM [{this.schemaName}].[Rules] r
                 INNER JOIN OPENJSON(@PriorityChanges) WITH ([Name] nvarchar(4000) '$.Key', [Priority] int '$.Value') c
                     ON r.[Name] = c.[Name] COLLATE Latin1_General_100_BIN2
                 WHERE r.[RulesetId] = @RulesetId;
                 """);
             command.Parameters.Add("@RulesetId", SqlDbType.Int).Value = rulesetId;
+            AddDate(command, "@Now", now);
             AddText(command, "@PriorityChanges", JsonSerializer.Serialize(batch.PriorityChanges.ToArray(), JsonValues.SerializerOptions));
 
             if (await command.ExecuteNonQueryAsync().ConfigureAwait(false) != batch.PriorityChanges.Count)
@@ -319,13 +324,15 @@ namespace Regulae.Providers.SqlServer
             };
         }
 
-        private async Task UpdateRuleAsync(SqlTransaction transaction, int rulesetId, Rule rule)
+        private async Task UpdateRuleAsync(SqlTransaction transaction, int rulesetId, Rule rule, DateTime now)
         {
             // The new priority, if any, is one of the priority changes.
             using var command = CreateCommand(
                 transaction,
-                $"UPDATE [{this.schemaName}].[Rules] SET [DateEnd] = @DateEnd, [Active] = @Active WHERE [RulesetId] = @RulesetId AND [Name] = @Name;");
+                $"UPDATE [{this.schemaName}].[Rules] SET [DateEnd] = @DateEnd, [Active] = @Active, [Updated] = @Now " +
+                "WHERE [RulesetId] = @RulesetId AND [Name] = @Name;");
             command.Parameters.Add("@RulesetId", SqlDbType.Int).Value = rulesetId;
+            AddDate(command, "@Now", now);
             AddName(command, "@Name", rule.Name);
             AddDate(command, "@DateEnd", rule.DateEnd);
             command.Parameters.Add("@Active", SqlDbType.Bit).Value = rule.Active;

@@ -1,6 +1,7 @@
 namespace Regulae.Providers.SqlServer.IntegrationTests
 {
     using System;
+    using System.Collections.Generic;
     using System.Threading.Tasks;
     using DotNet.Testcontainers.Containers;
     using Microsoft.Data.SqlClient;
@@ -34,6 +35,24 @@ namespace Regulae.Providers.SqlServer.IntegrationTests
             await connection.OpenAsync();
             await using var command = new SqlCommand(sql, connection);
             _ = await command.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>
+        /// Reads the names and the Created and Updated columns of all the rows of a table.
+        /// </summary>
+        public async Task<Dictionary<string, (DateTime Created, DateTime Updated)>> GetTimestampsAsync(string schemaName, string table)
+        {
+            await using var connection = new SqlConnection(this.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand($"SELECT [Name], [Created], [Updated] FROM [{schemaName}].[{table}];", connection);
+            await using var reader = await command.ExecuteReaderAsync();
+            var timestamps = new Dictionary<string, (DateTime Created, DateTime Updated)>(StringComparer.Ordinal);
+            while (await reader.ReadAsync())
+            {
+                timestamps.Add(reader.GetString(0), (reader.GetDateTime(1), reader.GetDateTime(2)));
+            }
+
+            return timestamps;
         }
 
         public async Task InitializeAsync()

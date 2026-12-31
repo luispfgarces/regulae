@@ -137,6 +137,54 @@ namespace Regulae.Providers.SqlServer.IntegrationTests.Features.Providers
         }
 
         [Fact]
+        public async Task CreatedAndUpdated_NewRows_HaveTheSameValue()
+        {
+            // Arrange
+            var settings = this.fixture.NewSettings();
+            var rulesEngine = RulesEngineBuilder.CreateRulesEngine().SetSqlServerDataSource(settings).Build();
+
+            // Act
+            await rulesEngine.CreateRulesetAsync("Sales");
+            await rulesEngine.CreateConditionAsync("Country", DataTypes.String);
+            await rulesEngine.AddRuleAsync(CreateRule("A", DateTime.UtcNow), RuleAddPriorityOption.AtSmallestNumber);
+
+            // Assert
+            foreach (var table in new[] { "Rulesets", "Conditions", "Rules" })
+            {
+                var (created, updated) = (await this.fixture.GetTimestampsAsync(settings.SchemaName, table)).Values.Should().ContainSingle().Subject;
+                created.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+                updated.Should().Be(created);
+            }
+        }
+
+        [Fact]
+        public async Task Updated_RowsChanged_IsRewrittenOnlyInThem()
+        {
+            // Arrange
+            var settings = this.fixture.NewSettings();
+            var rulesEngine = RulesEngineBuilder.CreateRulesEngine().SetSqlServerDataSource(settings).Build();
+            await rulesEngine.CreateRulesetAsync("Sales");
+            var ruleA = CreateRule("A", DateTime.UtcNow);
+            await rulesEngine.AddRuleAsync(ruleA, RuleAddPriorityOption.AtLargestNumber);
+            await rulesEngine.AddRuleAsync(CreateRule("B", DateTime.UtcNow), RuleAddPriorityOption.AtLargestNumber);
+            var initial = await this.fixture.GetTimestampsAsync(settings.SchemaName, "Rules");
+
+            // Act: C takes the priority of B, which shifts. A is not changed.
+            await rulesEngine.AddRuleAsync(CreateRule("C", DateTime.UtcNow), RuleAddPriorityOption.AtNumber(2));
+            var afterShift = await this.fixture.GetTimestampsAsync(settings.SchemaName, "Rules");
+            await rulesEngine.DeactivateRuleAsync(ruleA);
+            var afterDeactivate = await this.fixture.GetTimestampsAsync(settings.SchemaName, "Rules");
+
+            // Assert
+            afterShift["A"].Should().Be(initial["A"]);
+            afterShift["B"].Created.Should().Be(initial["B"].Created);
+            afterShift["B"].Updated.Should().BeAfter(initial["B"].Updated);
+            afterDeactivate["A"].Created.Should().Be(initial["A"].Created);
+            afterDeactivate["A"].Updated.Should().BeAfter(initial["A"].Updated);
+            afterDeactivate["B"].Should().Be(afterShift["B"]);
+        }
+
+        [Fact]
         public async Task GetRulesAsync_WhilePrioritiesChange_NeverReturnsHalfOfAChange()
         {
             // Arrange

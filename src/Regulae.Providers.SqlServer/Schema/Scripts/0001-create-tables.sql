@@ -8,6 +8,8 @@
 -- The sizes of the Name columns can be changed to your needs. The provider reads them from the
 -- database. An index key fits 850 characters, or 848 for the names of rules. Keep the names of
 -- tables, columns and constraints, the collation of names and the unique constraints.
+--
+-- The provider fills Created and Updated, in UTC. They are the same until the row is changed.
 
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
@@ -23,7 +25,8 @@ CREATE TABLE [$(SchemaName)].[SchemaVersions] (
 CREATE TABLE [$(SchemaName)].[Rulesets] (
     [Id]       int IDENTITY  NOT NULL CONSTRAINT [PK_Rulesets] PRIMARY KEY,
     [Name]     nvarchar(200) COLLATE Latin1_General_100_BIN2 NOT NULL,
-    [Creation] datetime2(7)  NOT NULL,
+    [Created]  datetime2(7)  NOT NULL,
+    [Updated]  datetime2(7)  NOT NULL,
     CONSTRAINT [UQ_Rulesets_Name] UNIQUE ([Name])
 );
 
@@ -31,7 +34,8 @@ CREATE TABLE [$(SchemaName)].[Conditions] (
     [Id]       int IDENTITY  NOT NULL CONSTRAINT [PK_Conditions] PRIMARY KEY,
     [Name]     nvarchar(200) COLLATE Latin1_General_100_BIN2 NOT NULL,
     [DataType] varchar(20)   NOT NULL,
-    [Creation] datetime2(7)  NOT NULL,
+    [Created]  datetime2(7)  NOT NULL,
+    [Updated]  datetime2(7)  NOT NULL,
     CONSTRAINT [UQ_Conditions_Name] UNIQUE ([Name])
 );
 
@@ -45,6 +49,8 @@ CREATE TABLE [$(SchemaName)].[Rules] (
     [Active]        bit           NOT NULL,
     [Content]       nvarchar(max) NOT NULL,
     [RootCondition] nvarchar(max) NULL,
+    [Created]       datetime2(7)  NOT NULL,
+    [Updated]       datetime2(7)  NOT NULL,
     CONSTRAINT [PK_Rules] PRIMARY KEY CLUSTERED ([RulesetId], [Id]),
     CONSTRAINT [FK_Rules_Rulesets] FOREIGN KEY ([RulesetId]) REFERENCES [$(SchemaName)].[Rulesets] ([Id]),
     CONSTRAINT [UQ_Rules_Name] UNIQUE NONCLUSTERED ([Name], [RulesetId]),

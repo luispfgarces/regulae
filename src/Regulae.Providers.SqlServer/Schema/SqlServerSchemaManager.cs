@@ -119,6 +119,9 @@ namespace Regulae.Providers.SqlServer.Schema
             }
 
             var version = await this.GetVersionAsync(connection, transaction).ConfigureAwait(false);
+
+            // Scripts have their own transaction, for when they are run by hand. Here it is nested in
+            // this one, so nothing is saved until this one is committed.
             foreach (var script in Scripts.Where(s => s.Version > version))
             {
                 using var command = this.CreateCommand(connection, transaction, await ReadScriptAsync(script.Name).ConfigureAwait(false));
