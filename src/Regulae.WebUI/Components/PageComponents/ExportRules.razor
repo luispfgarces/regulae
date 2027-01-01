@@ -32,6 +32,7 @@
     private bool customizeFileNameEnabled;
     private string exportText = string.Empty;
     private JsonSerializerOptions jsonSerializerOptions;
+    private IEnumerable<Rule> serializedRules;
 
     public ExportRules()
     {
@@ -46,12 +47,15 @@
         }
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override void OnParametersSet()
     {
-        this.exportText = JsonSerializer.Serialize(this.Rules, this.jsonSerializerOptions);
-        this.StateHasChanged();
+        // The parameters are set again each time the parent renders, so only new rules are serialized.
+        if (!ReferenceEquals(this.Rules, this.serializedRules))
+        {
+            this.exportText = JsonSerializer.Serialize(this.Rules, this.jsonSerializerOptions);
+            this.serializedRules = this.Rules;
+        }
     }
-
 
     [Parameter]
     public EventCallback CloseButtonCallback { get; set; }
@@ -84,6 +88,7 @@
     private void Reset()
     {
         this.exportText = string.Empty;
+        this.serializedRules = null;
         this.customizeFileNameEnabled = false;
         this.jsonSerializerOptions = new JsonSerializerOptions()
         {
