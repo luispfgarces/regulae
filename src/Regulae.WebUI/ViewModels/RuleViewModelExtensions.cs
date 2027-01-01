@@ -5,14 +5,14 @@ namespace Regulae.WebUI.ViewModels
     using System.Linq;
     using Regulae;
     using Regulae.ConditionNodes;
-    using Regulae.WebUI.Components.PageComponents;
+    using Regulae.WebUI.Export;
     using Regulae.WebUI.Services;
 
     internal static class RuleViewModelExtensions
     {
-        public static ExportRules.Rule ToExportRulesModel(this RuleViewModel ruleViewModel)
+        public static ExportRule ToExportRule(this RuleViewModel ruleViewModel)
         {
-            return new ExportRules.Rule
+            return new ExportRule
             {
                 Active = ruleViewModel.Active,
                 Content = ruleViewModel.Content,
@@ -20,8 +20,7 @@ namespace Regulae.WebUI.ViewModels
                 DateEnd = ruleViewModel.DateEnd,
                 Name = ruleViewModel.Name,
                 Priority = ruleViewModel.Priority,
-                RootCondition = ruleViewModel.RootCondition?.ToExportRulesModel(),
-                Ruleset = ruleViewModel.Ruleset,
+                RootCondition = ruleViewModel.RootCondition?.ToExportConditionNode(),
             };
         }
 
@@ -41,13 +40,13 @@ namespace Regulae.WebUI.ViewModels
             };
         }
 
-        private static ExportRules.ConditionNode ToExportRulesModel(this ConditionNodeViewModel rootCondition)
+        private static ExportConditionNode ToExportConditionNode(this ConditionNodeViewModel rootCondition)
         {
             if (string.Equals(rootCondition.LogicalOperator, nameof(LogicalOperators.Eval), StringComparison.Ordinal))
             {
                 var condition = rootCondition as ValueConditionNodeViewModel;
 
-                return new ExportRules.ValueConditionNode
+                return new ExportValueConditionNode
                 {
                     Condition = condition.Condition,
                     DataType = condition.DataType.ToString(),
@@ -59,14 +58,14 @@ namespace Regulae.WebUI.ViewModels
 
             var composedConditionNode = rootCondition as ComposedConditionNodeViewModel;
 
-            var conditionNodeDataModels = new List<ExportRules.ConditionNode>(composedConditionNode.ChildConditionNodes.Count());
+            var conditionNodeDataModels = new List<ExportConditionNode>(composedConditionNode.ChildConditionNodes.Count());
 
             foreach (var child in composedConditionNode.ChildConditionNodes)
             {
-                conditionNodeDataModels.Add(child.ToExportRulesModel());
+                conditionNodeDataModels.Add(child.ToExportConditionNode());
             }
 
-            return new ExportRules.ComposedConditionNode
+            return new ExportComposedConditionNode
             {
                 ChildConditionNodes = conditionNodeDataModels,
                 LogicalOperator = composedConditionNode.LogicalOperator.ToString(),

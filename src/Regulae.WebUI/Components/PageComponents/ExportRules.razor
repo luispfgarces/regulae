@@ -1,142 +1,104 @@
 @attribute [ExcludeFromCodeCoverage]
-@using System.Text.Json
-@using System.Text
 @using System.IO
-@using System.Text.Json.Serialization
+@using System.Text
 @rendermode InteractiveServer
 @inject IJSRuntime JS
 
-<div class="overflow-auto" style="max-height: 75vh;">
-    <pre>
-        <code>
-            @exportText
-        </code>
-    </pre>
-</div>
+@if (this.result?.IsSuccess == false)
+{
+    <Alert Color="AlertColor.Danger">
+        <Icon Name="IconName.XCircleFill" Class="me-2"></Icon>
+        The export could not be created.
+        <ul class="mb-0">
+            @foreach (var error in this.result.Errors.Take(MaxErrorsShown))
+            {
+                <li>@error</li>
+            }
+            @if (this.result.Errors.Count > MaxErrorsShown)
+            {
+                <li>And @(this.result.Errors.Count - MaxErrorsShown) more.</li>
+            }
+        </ul>
+    </Alert>
+}
+else
+{
+    @if (this.isPreviewCut)
+    {
+        <Alert Color="AlertColor.Info">
+            <Icon Name="IconName.InfoCircleFill" Class="me-2"></Icon>
+            This preview shows only the beginning of the file. The download has everything.
+        </Alert>
+    }
+
+    <div class="overflow-auto" style="max-height: 65vh;">
+        <pre><code>@(this.preview)</code></pre>
+    </div>
+}
 
 <hr/>
 
 <div class="d-flex flex-row align-items-center">
     <input type="checkbox" @bind="customizeFileNameEnabled" id="exportFileNameCustomizeCheckbox" class="ms-2" />
     <label for="exportFileNameCustomizeCheckbox" class="mx-2">Change filename</label>
-    <input type="text" disabled="@(!customizeFileNameEnabled)" @bind="ExportFileName" class="ms-2" />
+    <input type="text" disabled="@(!customizeFileNameEnabled)" @bind="fileName" class="ms-2" aria-label="Filename" />
     <span>.json</span>
-    <Button Color="ButtonColor.Primary" Class="ms-auto me-2" @onclick="OnExportModalDownloadButtonClickAsync">Download</Button>
-    @if (this.CloseButtonEnable)
-    {
-        <Button Color="ButtonColor.Secondary" Class="mx-2" @onclick="OnExportModalCloseButtonClickAsync">Close</Button>
-    }
+    <div class="ms-auto">
+        @if (this.BackButtonCallback.HasDelegate)
+        {
+            <Button Color="ButtonColor.Secondary" Class="me-2" @onclick="() => this.BackButtonCallback.InvokeAsync()">Back</Button>
+        }
+        <Button Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.result?.IsSuccess != true)" @onclick="OnDownloadButtonClickAsync">Download</Button>
+        <Button Color="ButtonColor.Secondary" Class="me-2" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+    </div>
 </div>
 
 @code {
+    private const int MaxErrorsShown = 10;
+    private const int MaxPreviewLength = 100 * 1024;
     private bool customizeFileNameEnabled;
-    private string exportText = string.Empty;
-    private JsonSerializerOptions jsonSerializerOptions;
-    private IEnumerable<Rule> serializedRules;
+    private string fileName;
+    private bool isPreviewCut;
+    private string preview;
+    private ExportSerializationResult result;
+    private ExportDocument serializedDocument;
 
-    public ExportRules()
-    {
-        this.Reset();
-    }
+    [Parameter]
+    public EventCallback BackButtonCallback { get; set; }
 
-    protected override void OnInitialized()
-    {
-        if (this.CloseButtonEnable && !this.CloseButtonCallback.HasDelegate)
-        {
-            throw new InvalidOperationException("Close button needs a callback when enabled.");
-        }
-    }
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// The <see cref="ExportDocument"/> to export. Components are public and that type is not, so it can't be declared here.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public object Document { get; set; }
+
+    [Parameter, EditorRequired]
+    public string ExportFileName { get; set; }
 
     protected override void OnParametersSet()
     {
-        // The parameters are set again each time the parent renders, so only new rules are serialized.
-        if (!ReferenceEquals(this.Rules, this.serializedRules))
+        // The parameters are set again each time the parent renders, so only a new document is serialized.
+        var document = (ExportDocument)this.Document;
+        if (ReferenceEquals(document, this.serializedDocument))
         {
-            this.exportText = JsonSerializer.Serialize(this.Rules, this.jsonSerializerOptions);
-            this.serializedRules = this.Rules;
+            return;
         }
-    }
 
-    [Parameter]
-    public EventCallback CloseButtonCallback { get; set; }
-
-    [Parameter]
-    public bool CloseButtonEnable { get; set; }
-
-    [Parameter]
-    public string ExportFileName { get; set; }
-
-    [Parameter]
-    public IEnumerable<Rule> Rules { get; set; }
-
-    private async Task OnExportModalCloseButtonClickAsync(MouseEventArgs e)
-    {
-        await this.CloseButtonCallback.InvokeAsync();
-        this.Reset();
-    }
-
-    private async Task OnExportModalDownloadButtonClickAsync(MouseEventArgs e)
-    {
-        if (this.Rules != null && this.Rules.Any())
-        {
-            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(exportText));
-            using var streamReference = new DotNetStreamReference(stream);
-            await JS.InvokeVoidAsync("downloadFileFromStream", $"{this.ExportFileName}.json", streamReference);
-        }
-    }
-
-    private void Reset()
-    {
-        this.exportText = string.Empty;
-        this.serializedRules = null;
+        this.serializedDocument = document;
         this.customizeFileNameEnabled = false;
-        this.jsonSerializerOptions = new JsonSerializerOptions()
-        {
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            IncludeFields = true,
-            WriteIndented = true,
-        };
-        this.jsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-        this.jsonSerializerOptions.Converters.Add(new PolymorphicWriteOnlyJsonConverter<ConditionNode>());
+        this.fileName = this.ExportFileName;
+        this.result = ExportDocumentSerializer.Serialize(document);
+        this.isPreviewCut = this.result.Json?.Length > MaxPreviewLength;
+        this.preview = this.isPreviewCut ? this.result.Json[..MaxPreviewLength] : this.result.Json;
     }
 
-    public sealed class Rule
+    private async Task OnDownloadButtonClickAsync(MouseEventArgs e)
     {
-        public bool Active { get; set; }
-
-        public object Content { get; set; }
-
-        public DateTime DateBegin { get; set; }
-
-        public DateTime? DateEnd { get; set; }
-
-        public string Name { get; set; }
-
-        public int Priority { get; set; }
-
-        public ConditionNode RootCondition { get; set; }
-
-        public string Ruleset { get; set; }
-    }
-
-    public sealed class ComposedConditionNode : ConditionNode
-    {
-        public IEnumerable<ConditionNode> ChildConditionNodes { get; set; }
-    }
-
-    public class ConditionNode
-    {
-        public string LogicalOperator { get; set; }
-    }
-
-    public sealed class ValueConditionNode : ConditionNode
-    {
-        public string Condition { get; set; }
-
-        public string DataType { get; set; }
-
-        public dynamic Operand { get; set; }
-
-        public string Operator { get; set; }
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(this.result.Json));
+        using var streamReference = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"{this.fileName}.json", streamReference);
     }
 }
