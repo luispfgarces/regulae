@@ -13,7 +13,8 @@ namespace Regulae
         where TCondition : notnull
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="SearchArgs{TRuleset, TCondition}"/> class.
+        /// Initializes a new instance of the <see cref="SearchArgs{TRuleset, TCondition}"/> class, to find
+        /// both active and inactive rules.
         /// </summary>
         /// <param name="ruleset">The ruleset name.</param>
         /// <param name="dateBegin">The date begin.</param>
@@ -34,7 +35,7 @@ namespace Regulae
         /// <param name="ruleset">The ruleset name.</param>
         /// <param name="dateBegin">The date begin.</param>
         /// <param name="dateEnd">The date end.</param>
-        /// <param name="active">The active status.</param>
+        /// <param name="active">Whether to find only active rules or only inactive rules.</param>
         public SearchArgs(TRuleset ruleset, DateTime dateBegin, DateTime dateEnd, bool active)
         {
             this.Conditions = new Dictionary<TCondition, object>();
@@ -46,9 +47,12 @@ namespace Regulae
         }
 
         /// <summary>
-        /// Gets or sets the active status.
+        /// Gets the active status to filter by.
         /// </summary>
-        /// <value>The active status.</value>
+        /// <value>
+        /// <c>true</c> to find only active rules, <c>false</c> to find only inactive rules, or
+        /// <c>null</c> to find both.
+        /// </value>
         public bool? Active { get; }
 
         /// <summary>

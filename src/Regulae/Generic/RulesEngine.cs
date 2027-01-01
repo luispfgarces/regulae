@@ -127,11 +127,11 @@ namespace Regulae.Generic
             ArgumentNullException.ThrowIfNull(searchArgs);
 
             var rulesetAsString = GenericConversions.Convert(searchArgs.Ruleset);
-            var searchArgsNew = new SearchArgs<string, string>(rulesetAsString, searchArgs.DateBegin, searchArgs.DateEnd)
-            {
-                Conditions = searchArgs.Conditions.ToDictionary(c => GenericConversions.Convert(c.Key), c => c.Value, StringComparer.Ordinal),
-                ExcludeRulesWithoutSearchConditions = searchArgs.ExcludeRulesWithoutSearchConditions,
-            };
+            var searchArgsNew = searchArgs.Active.HasValue
+                ? new SearchArgs<string, string>(rulesetAsString, searchArgs.DateBegin, searchArgs.DateEnd, searchArgs.Active.Value)
+                : new SearchArgs<string, string>(rulesetAsString, searchArgs.DateBegin, searchArgs.DateEnd);
+            searchArgsNew.Conditions = searchArgs.Conditions.ToDictionary(c => GenericConversions.Convert(c.Key), c => c.Value, StringComparer.Ordinal);
+            searchArgsNew.ExcludeRulesWithoutSearchConditions = searchArgs.ExcludeRulesWithoutSearchConditions;
 
             var rules = await this.wrappedRulesEngine.SearchAsync(searchArgsNew).ConfigureAwait(false);
 

@@ -71,7 +71,7 @@ MATCH ONE RULE FOR "MyRuleset" ON $2024-01-01Z$ WHEN { @IsVip is TRUE };
 
 ### Searching Rules
 
-The `SEARCH` expression is used to search for rules within a date range and with specific conditions.
+The `SEARCH` expression is used to search for rules within a date range and with specific conditions. It finds both active and inactive rules, unlike `MATCH`, which only uses active ones.
 
 #### Syntax
 

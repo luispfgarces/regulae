@@ -76,12 +76,12 @@ namespace Regulae.IntegrationTests.Features.RulesEngine.RulesManagement
 
             // Act
             var deactivateResult = await rulesEngine.DeactivateRuleAsync(rebuiltRule);
-            var activeRulesAfterDeactivate = await SearchAllAsync(rulesEngine);
+            var rulesAfterDeactivate = await SearchAllAsync(rulesEngine);
             var activateResult = await rulesEngine.ActivateRuleAsync(rebuiltRule);
 
             // Assert
             deactivateResult.IsSuccess.Should().BeTrue();
-            activeRulesAfterDeactivate.Should().BeEmpty();
+            rulesAfterDeactivate.Should().ContainSingle().Which.Active.Should().BeFalse();
             activateResult.IsSuccess.Should().BeTrue();
             var rule = (await SearchAllAsync(rulesEngine)).Should().ContainSingle().Subject;
             rule.DateEnd.Should().Be(dateEnd);
