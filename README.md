@@ -69,11 +69,12 @@ Check also the test scenarios and samples available within the source-code, to s
 
 [![NuGet Version](https://img.shields.io/nuget/v/Regulae.Providers.MongoDb?style=for-the-badge&logo=nuget&label=Regulae.Providers.MongoDb)](https://www.nuget.org/packages/Regulae.Providers.MongoDb/)
 
-To keep rules persisted in a MongoDB database, use the extension method in the Providers.MongoDB package to pass your MongoClient and MongoDbProviderSettings to the `RulesEngineBuilder`.
+To keep rules persisted in a MongoDB database, use the extension method in the Providers.MongoDb package to pass your MongoClient and MongoDbProviderSettings to the `RulesEngineBuilder`.
 
 ```csharp
 var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
-    .SetInMongoDBDataSource(mongoClient, mongoDbProviderSettings)
+    .SetMongoDbDataSource(mongoClient, mongoDbProviderSettings)
+    .Build();
 ```
 
 ## Regulae.Providers.SqlServer package

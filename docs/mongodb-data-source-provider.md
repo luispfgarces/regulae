@@ -42,21 +42,15 @@ var settings = new MongoDbProviderSettings
 - `GuidRepresentation.Unspecified` is not allowed.
 - Serialization mappings are registered once per process, so the representation of the first configured MongoDB data source applies to all of them.
 
-### Dependency Injection with Service Provider
+### Dependency Injection
 
-For DI-enabled applications:
+For DI-enabled applications, register the MongoDB client and the rules engine as singletons:
 
 ```csharp
-// In DI setup
-services.AddMongoDbRulesDataSource(
-    mongoClient,
-    settings,
-    ServiceLifetime.Singleton);
-
-// When creating the engine
-var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
-    .WithMongoDbDataSource(serviceProvider)
-    .Build();
+services.AddSingleton<IMongoClient>(new MongoClient("mongodb://localhost:27017"));
+services.AddSingleton<IRulesEngine>(serviceProvider => RulesEngineBuilder.CreateRulesEngine()
+    .SetMongoDbDataSource(serviceProvider.GetRequiredService<IMongoClient>(), settings)
+    .Build());
 ```
 
 ## Content Object Guidelines
