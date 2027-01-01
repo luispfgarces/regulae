@@ -5,6 +5,7 @@ namespace Regulae.Providers.SqlServer.IntegrationTests
     using System.Threading.Tasks;
     using DotNet.Testcontainers.Containers;
     using Microsoft.Data.SqlClient;
+    using Regulae.Providers.SqlServer.Schema;
     using Testcontainers.MsSql;
     using Xunit;
 
@@ -20,6 +21,17 @@ namespace Regulae.Providers.SqlServer.IntegrationTests
         private MsSqlContainer? container;
 
         public string ConnectionString { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// Creates a data source with its own database schema, which has no data.
+        /// </summary>
+        public async Task<IRulesDataSource> CreateDataSourceAsync()
+        {
+            var settings = this.NewSettings();
+            var nameLimits = await new SqlServerSchemaManager(settings.ConnectionString!, settings.SchemaName)
+                .InitializeAsync(SchemaManagement.CreateOrUpgrade);
+            return new SqlServerProviderRulesDataSource(settings.ConnectionString!, settings.SchemaName, nameLimits);
+        }
 
         public async Task DisposeAsync()
         {

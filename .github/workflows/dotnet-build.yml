@@ -34,6 +34,13 @@ jobs:
       run: dotnet build --no-restore -c Release
     - name: Test
       run: dotnet test --no-build --verbosity normal -m:1 -c Release --collect:"XPlat Code Coverage" --results-directory:"../../coverage-outputs"
+    # The step above tests with the version set in SqlServerFixture, which is the latest one.
+    # This one also uses another time zone, because local dates are saved in UTC.
+    - name: Test with SQL Server 2019
+      run: dotnet test tests/Regulae.Providers.SqlServer.IntegrationTests --no-build --verbosity normal -c Release
+      env:
+        SQL_SERVER_IMAGE: mcr.microsoft.com/mssql/server:2019-latest
+        TZ: America/New_York
     - name: Merge coverage results
       run: |
         reportgenerator -reports:"../../coverage-outputs/**/*.xml" -targetdir:"../../coverage-outputs" -reporttypes:Cobertura

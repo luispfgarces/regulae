@@ -245,13 +245,7 @@ namespace Regulae.Providers.SqlServer.IntegrationTests.Features.Providers
             rules.Select(r => r.Priority).Order().Should().Equal(Enumerable.Range(1, 50));
         }
 
-        protected override async Task<IRulesDataSource> CreateDataSourceAsync()
-        {
-            var settings = this.fixture.NewSettings();
-            var nameLimits = await new SqlServerSchemaManager(settings.ConnectionString!, settings.SchemaName)
-                .InitializeAsync(SchemaManagement.CreateOrUpgrade);
-            return new SqlServerProviderRulesDataSource(settings.ConnectionString!, settings.SchemaName, nameLimits);
-        }
+        protected override Task<IRulesDataSource> CreateDataSourceAsync() => this.fixture.CreateDataSourceAsync();
 
         private static ValueTask AddAsync(IRulesDataSource dataSource, Rule rule)
             => dataSource.SaveRulesAsync(new RulesBatch("Sales", [rule], [], new Dictionary<string, int>()));
