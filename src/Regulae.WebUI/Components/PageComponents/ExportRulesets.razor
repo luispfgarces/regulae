@@ -1,0 +1,163 @@
+@attribute [ExcludeFromCodeCoverage]
+@rendermode InteractiveServer
+@inject WebUIAuthorizationContext AuthorizationContext
+
+@if (this.document is not null)
+{
+    <ExportRules Document="this.document"
+    ExportFileName="@(this.fileName)"
+    BackButtonCallback="this.OnBackButtonClick"
+    CloseButtonCallback="this.CloseButtonCallback" />
+}
+else if (this.options is null || this.isExporting)
+{
+    <div class="d-flex justify-content-center">
+        <Spinner Type="SpinnerType.Border" />
+        <span class="ms-2">Loading... Please wait.</span>
+    </div>
+}
+else
+{
+    <input type="text" class="form-control mb-3" placeholder="Filter by name" aria-label="Filter by name" @bind="filter" @bind:event="oninput" />
+
+    var shownOptions = this.GetShownOptions();
+    var exportableOptions = shownOptions.Where(o => o.CanExport).ToList();
+    var allSelected = exportableOptions.Count > 0 && exportableOptions.All(o => this.selectedRulesets.Contains(o.Name));
+    <div class="d-flex flex-row">
+        <div class="form-check">
+            <input type="checkbox" id="exportRulesetsAllCheckbox" class="form-check-input" disabled="@(exportableOptions.Count == 0)" checked="@allSelected" @onchange="() => this.SelectAll(exportableOptions, !allSelected)" />
+            <label for="exportRulesetsAllCheckbox" class="form-check-label">All</label>
+        </div>
+        <span class="ms-auto">@(this.selectedRulesets.Count) selected</span>
+    </div>
+    <hr class="my-2" />
+    <div class="overflow-auto" style="max-height: 50vh;">
+        @foreach (var option in shownOptions)
+        {
+            var checkboxId = $"exportRuleset_{GuidGenerator.GenerateFromString(option.Name)}";
+            <div @key="option.Name" class="d-flex flex-row">
+                <div class="form-check">
+                    <input type="checkbox" id="@checkboxId" class="form-check-input" disabled="@(!option.CanExport)" checked="@(this.selectedRulesets.Contains(option.Name))" @onchange="() => this.Toggle(option.Name)" />
+                    <label for="@checkboxId" class="form-check-label">@(option.Name)</label>
+                </div>
+                <span class="ms-auto me-2 text-secondary">@(option.CanExport ? $"{option.ActiveRulesCount} active, {option.InactiveRulesCount} inactive" : "No permission to export")</span>
+            </div>
+        }
+    </div>
+
+    <hr/>
+
+    <div class="d-flex flex-row align-items-center">
+        <div class="form-check">
+            <input type="checkbox" id="exportExcludeInactiveCheckbox" class="form-check-input" @bind="excludeInactiveRules" />
+            <label for="exportExcludeInactiveCheckbox" class="form-check-label">Exclude inactive rules</label>
+        </div>
+        <div class="ms-auto">
+            <Button Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.selectedRulesets.Count == 0)" @onclick="OnNextButtonClickAsync">Next</Button>
+            <Button Color="ButtonColor.Secondary" Class="me-2" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+        </div>
+    </div>
+}
+
+@code {
+    private ExportDocument document;
+    private bool excludeInactiveRules;
+    private Guid? currentExportId;
+    private string fileName;
+    private string filter;
+    private AuthorizedRulesEngineInstance instance;
+    private bool isExporting;
+    private IReadOnlyList<ExportRulesetOption> options;
+    private HashSet<string> selectedRulesets = new HashSet<string>(StringComparer.Ordinal);
+
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// Identifies each time the modal is opened, because the modal reuses this component and it must start over.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Guid ExportId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InstanceId { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (this.ExportId == this.currentExportId)
+        {
+            return;
+        }
+
+        var exportId = this.ExportId;
+        this.currentExportId = exportId;
+        this.document = null;
+        this.excludeInactiveRules = false;
+        this.filter = null;
+        this.isExporting = false;
+        this.options = null;
+        this.instance = await this.AuthorizationContext.GetInstanceAsync(this.InstanceId);
+        if (this.instance is null)
+        {
+            return;
+        }
+
+        var loadedOptions = await this.instance.GetExportRulesetOptionsAsync();
+        if (exportId == this.currentExportId)
+        {
+            this.options = loadedOptions;
+            this.selectedRulesets = loadedOptions.Where(o => o.CanExport).Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
+        }
+    }
+
+    private List<ExportRulesetOption> GetShownOptions()
+        => this.options.Where(o => string.IsNullOrWhiteSpace(this.filter) || o.Name.Contains(this.filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private void OnBackButtonClick() => this.document = null;
+
+    private async Task OnNextButtonClickAsync()
+    {
+        var exportId = this.currentExportId;
+        this.isExporting = true;
+        this.StateHasChanged();
+        try
+        {
+            var exportDocument = await this.instance.ExportRulesetsAsync(this.selectedRulesets, this.excludeInactiveRules);
+            if (exportId == this.currentExportId)
+            {
+                this.fileName = ExportFileNames.Create(this.instance.Name, this.selectedRulesets, exportDocument.ExportedAt);
+                this.document = exportDocument;
+            }
+        }
+        finally
+        {
+            if (exportId == this.currentExportId)
+            {
+                this.isExporting = false;
+            }
+        }
+    }
+
+    private void SelectAll(IEnumerable<ExportRulesetOption> exportableOptions, bool selected)
+    {
+        foreach (var option in exportableOptions)
+        {
+            if (selected)
+            {
+                this.selectedRulesets.Add(option.Name);
+            }
+            else
+            {
+                this.selectedRulesets.Remove(option.Name);
+            }
+        }
+    }
+
+    private void Toggle(string ruleset)
+    {
+        if (!this.selectedRulesets.Remove(ruleset))
+        {
+            this.selectedRulesets.Add(ruleset);
+        }
+    }
+}

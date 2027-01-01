@@ -24,7 +24,8 @@ nav = [
     { "Grammar specification" = "rql-grammar.md" }
   ] },
   { "Web UI" = [
-    { "How to configure" = "web-ui-how-to-configure.md" }
+    { "How to configure" = "web-ui-how-to-configure.md" },
+    { "Export rules" = "web-ui-export-rules.md" }
   ]},
   { "Data source providers" = [
     { "In-memory" = "in-memory-data-source-provider.md" },
