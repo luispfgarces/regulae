@@ -38,4 +38,4 @@ var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
 - **Thread Safety**: The in-memory provider is thread-safe for concurrent access.
 - **Performance**: Best suited for applications with moderate rule counts and high evaluation frequency.
 
-For production use with persistent storage, consider the [MongoDB provider](mongodb-data-source-provider.md) or create a [custom provider](create-new-data-source-provider.md).
+For production use with persistent storage, consider the [MongoDB provider](mongodb-data-source-provider.md), the [SQL Server provider](sql-server-data-source-provider.md), or create a [custom provider](create-new-data-source-provider.md).

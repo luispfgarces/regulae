@@ -76,6 +76,18 @@ var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
     .SetInMongoDBDataSource(mongoClient, mongoDbProviderSettings)
 ```
 
+## Regulae.Providers.SqlServer package
+
+To keep rules persisted in a SQL Server database, use the extension method in the Providers.SqlServer package, which will be available from version 2.0. It creates the tables it needs.
+
+```csharp
+var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
+    .SetSqlServerDataSource(new SqlServerProviderSettings { ConnectionString = connectionString })
+    .Build();
+```
+
+See the [SQL Server provider documentation](https://luispfgarces.github.io/regulae/sql-server-data-source-provider/) to run the schema scripts by hand or tailor them to your needs.
+
 ## Regulae.WebUI package
 
 [![NuGet Version](https://img.shields.io/nuget/v/Regulae.WebUI?style=for-the-badge&logo=nuget&label=Regulae.WebUI)](https://www.nuget.org/packages/Regulae.WebUI/)
@@ -157,6 +169,7 @@ The following list presents features available:
 - Data source providers
     - In-memory
     - MongoDB
+    - SQL Server
 - Rule Query Language
     - Type system
         - Support for objects (prototyping)

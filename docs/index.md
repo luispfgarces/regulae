@@ -21,7 +21,7 @@ Interact with rules using RQL, a simple yet expressive query language. Write sta
 For teams preferring visual interfaces, Regulae includes a web-based UI for configuring and managing rules. Easily set up the UI in your application to provide non-technical users with intuitive tools for rule administration, reducing reliance on developers for routine updates.
 
 ### Extensible Data Source Providers
-Regulae supports multiple storage backends through pluggable data source providers. Out-of-the-box support for in-memory storage and MongoDB, with a clear API for creating custom providers. This ensures Regulae integrates seamlessly with your existing infrastructure, whether it's databases, caches, or cloud services.
+Regulae supports multiple storage backends through pluggable data source providers. Out-of-the-box support for in-memory storage, MongoDB and SQL Server, with a clear API for creating custom providers. This ensures Regulae integrates seamlessly with your existing infrastructure, whether it's databases, caches, or cloud services.
 
 ## Why Choose Regulae?
 
