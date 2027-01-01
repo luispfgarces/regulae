@@ -24,7 +24,7 @@
     else
     {
         <div class="d-flex justify-content-end mb-3">
-            <Button Color="ButtonColor.Dark" Disabled="@(!this.canExport)" @onclick="OnExportJsonButtonClickAsync">Export JSON</Button>
+            <Button Color="ButtonColor.Dark" Disabled="@(!this.canExport)" @onclick="OnExportButtonClickAsync">Export</Button>
         </div>
         <Grid TItem="RulesetViewModel"
         DataProvider="LoadRulesetsAsync"
@@ -129,7 +129,7 @@
         this.NavigationManager.NavigateTo($"regulae-ui/search-rules");
     }
 
-    private async Task OnExportJsonButtonClickAsync()
+    private async Task OnExportButtonClickAsync()
     {
         await this.exportModal.ShowAsync<ExportRulesets>(
             title: "Export rulesets",

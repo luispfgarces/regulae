@@ -6,7 +6,7 @@ The Web UI can export rules to a JSON file, to keep a copy of them or to compare
 
 To export a full instance, or only some of its rulesets:
 
-1. Open the **Rulesets** page and select **Export JSON**.
+1. Open the **Rulesets** page and select **Export**.
 2. Choose the rulesets. All the ones you can export are selected at first. Inactive rules are exported too, unless you select **Exclude inactive rules**.
 3. Select **Next** to preview the file, and then **Download**. The preview of a large file shows only its beginning, but the download always has everything.
 
@@ -16,7 +16,7 @@ Rulesets are read one at a time. If rules are changed while the file is being cr
 
 ## Export search results
 
-On the **Search rules** page, select **Actions** and then **Export JSON** to export the rules shown, including the results of an RQL search.
+On the **Search rules** page, select **Actions** and then **Export** to export the rules shown, including the results of an RQL search.
 
 ## File format
 
