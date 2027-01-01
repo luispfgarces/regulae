@@ -28,7 +28,7 @@ services.AddInMemoryRulesDataSource(ServiceLifetime.Singleton);
 
 // When creating the engine
 var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
-    .WithInMemoryDataSource(serviceProvider)
+    .SetInMemoryDataSource(serviceProvider)
     .Build();
 ```
 
