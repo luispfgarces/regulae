@@ -29,6 +29,7 @@ nav = [
   { "Data source providers" = [
     { "In-memory" = "in-memory-data-source-provider.md" },
     { "MongoDB" = "mongodb-data-source-provider.md" },
+    { "SQL Server" = "sql-server-data-source-provider.md" },
     { "Create a new provider" = "create-new-data-source-provider.md" }
   ]},
   { "Strong typing and type safety" = "type-safety.md" },

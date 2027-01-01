@@ -36,4 +36,7 @@ You'll have to map each condition type defined by you to a data type on your rul
 - String
 - Boolean
 
-For your guidance, check Mongo DB implementation: [MongoDbProviderRulesDataSource.cs](src/Regulae.Providers.MongoDb/MongoDbProviderRulesDataSource.cs)
+For your guidance, check the existing implementations:
+
+- MongoDB: [MongoDbProviderRulesDataSource.cs](https://github.com/luispfgarces/regulae/blob/master/src/Regulae.Providers.MongoDb/MongoDbProviderRulesDataSource.cs)
+- SQL Server: [SqlServerProviderRulesDataSource.cs](https://github.com/luispfgarces/regulae/blob/master/src/Regulae.Providers.SqlServer/SqlServerProviderRulesDataSource.cs)
