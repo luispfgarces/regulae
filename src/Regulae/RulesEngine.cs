@@ -244,7 +244,7 @@ namespace Regulae
 
             var orderedRules = await this.GetRulesAsync(getRulesArgs).ConfigureAwait(false);
             var conditionsAsOperands = await this.conditionsConverter.ConvertConditionsAsync(searchArgs.Conditions).ConfigureAwait(false);
-            return this.EvalAll(orderedRules, evaluationOptions, conditionsAsOperands, searchArgs.Active.GetValueOrDefault(defaultValue: true));
+            return this.EvalAll(orderedRules, evaluationOptions, conditionsAsOperands, searchArgs.Active);
         }
 
         /// <inheritdoc/>
@@ -321,7 +321,7 @@ namespace Regulae
             IReadOnlyCollection<Rule> orderedRules,
             EvaluationOptions evaluationOptions,
             IDictionary<string, Operand> conditionsAsDictionary,
-            bool active)
+            bool? active)
         {
             // Begins evaluation at the first element of the given list as parameter. Returns all
             // rules that match. Assumes given list is ordered.
@@ -343,7 +343,7 @@ namespace Regulae
             IReadOnlyCollection<Rule> rules,
             EvaluationOptions evaluationOptions,
             IDictionary<string, Operand> conditions,
-            bool active)
+            bool? active)
         {
             var orderedRules = rules.OrderByDescending(r => r.Priority);
             foreach (var rule in orderedRules)
@@ -363,7 +363,7 @@ namespace Regulae
             IReadOnlyCollection<Rule> rules,
             EvaluationOptions evaluationOptions,
             IDictionary<string, Operand> conditions,
-            bool active)
+            bool? active)
         {
             foreach (var rule in rules)
             {
@@ -382,10 +382,10 @@ namespace Regulae
             Rule rule,
             EvaluationOptions evaluationOptions,
             IDictionary<string, Operand> conditions,
-            bool active)
+            bool? active)
         {
             var rootCondition = rule.RootCondition;
-            return rule.Active == active && (rootCondition == null || this.conditionsEvalEngine.Eval(rootCondition, conditions, evaluationOptions));
+            return (active is null || rule.Active == active) && (rootCondition == null || this.conditionsEvalEngine.Eval(rootCondition, conditions, evaluationOptions));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

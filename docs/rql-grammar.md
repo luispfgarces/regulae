@@ -93,7 +93,7 @@ ON <date>
 
 ### `SEARCH` Expression
 
-The `SEARCH` expression is used to search for rules.
+The `SEARCH` expression is used to search for rules. It finds both active and inactive rules.
 
 **Syntax**
 

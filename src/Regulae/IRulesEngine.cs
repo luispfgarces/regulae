@@ -141,6 +141,10 @@ namespace Regulae
         /// Only the conditions supplied on input conditions are evaluated, the remaining conditions
         /// are ignored.
         /// </para>
+        /// <para>
+        /// Both active and inactive rules are returned, unless <paramref name="searchArgs"/> sets the
+        /// active status to find.
+        /// </para>
         /// </remarks>
         /// <returns>the set of rules matching the conditions.</returns>
         Task<IReadOnlyCollection<Rule>> SearchAsync(SearchArgs<string, string> searchArgs);

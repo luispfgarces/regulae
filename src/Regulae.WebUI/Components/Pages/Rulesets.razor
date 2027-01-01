@@ -105,7 +105,7 @@
                 continue;
             }
 
-            var rules = await this.instance.RulesEngine.GetAllRulesAsync(ruleset.Name);
+            var rules = await this.instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(ruleset.Name, DateTime.MinValue, DateTime.MaxValue));
 
             ruleset.TotalRulesCount = rules.Count;
             ruleset.ActiveRulesCount = rules.Count(r => r.Active);

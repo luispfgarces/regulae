@@ -237,7 +237,7 @@
 
                 foreach (var ruleset in this.rulesets)
                 {
-                    var rules = await this.instance.RulesEngine.GetAllRulesAsync(ruleset.Name);
+                    var rules = await this.instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(ruleset.Name, DateTime.MinValue, DateTime.MaxValue));
 
                     ruleset.TotalRulesCount = rules.Count;
                     ruleset.ActiveRulesCount = rules.Count(r => r.Active);
@@ -367,9 +367,9 @@
 
                         foreach (var ruleset in rulesetsToSearch)
                         {
-                            var rules = await this.instance.RulesEngine.GetAllRulesAsync(ruleset.Name);
+                            var rules = await this.instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(ruleset.Name, DateTime.MinValue, DateTime.MaxValue));
 
-                            ruleViewModels.AddRange(rules.Select(r => r.ToViewModel()));
+                            ruleViewModels.AddRange(rules.OrderBy(r => r.Priority).Select(r => r.ToViewModel()));
                         }
                     }
                     break;
