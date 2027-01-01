@@ -134,7 +134,7 @@ Actions:
 | `Rules.Read` | Ruleset | Seeing a ruleset's rules on the search page. |
 | `Rules.Search` | Ruleset | Searching rules by conditions, including RQL `SEARCH`. |
 | `Rules.Match` | Ruleset | Matching rules, including RQL `MATCH`. |
-| `Rules.Export` | Ruleset | Exporting rules. |
+| `Rules.Export` | Ruleset | Exporting rules. Exporting whole rulesets from the rulesets page also needs `Rules.Read`. See [Export rules](web-ui-export-rules.md). |
 | `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
 | `*` | Both | Every action. |
 

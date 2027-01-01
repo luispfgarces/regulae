@@ -54,6 +54,44 @@ namespace Regulae.WebUI.Export
             return await CreateBuilder(instance).BuildFromSearchAsync(rules.Where(r => allowedRulesets.Contains(r.Ruleset))).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Checks if there is any ruleset that the user can export.
+        /// </summary>
+        public static async Task<bool> CanExportAnyRulesetAsync(this AuthorizedRulesEngineInstance instance)
+        {
+            var rulesets = await instance.RulesEngine.GetRulesetsAsync().ConfigureAwait(false);
+            foreach (var ruleset in rulesets.Keys)
+            {
+                if (await instance.CanExportRulesetAsync(ruleset).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static async Task<IReadOnlyList<ExportRulesetOption>> GetExportRulesetOptionsAsync(this AuthorizedRulesEngineInstance instance)
+        {
+            var options = new List<ExportRulesetOption>();
+            var rulesets = await instance.RulesEngine.GetRulesetsAsync().ConfigureAwait(false);
+            foreach (var ruleset in rulesets.Keys.Order(StringComparer.Ordinal))
+            {
+                var canExport = await instance.CanExportRulesetAsync(ruleset).ConfigureAwait(false);
+                IReadOnlyCollection<Rule> rules = canExport ? await instance.RulesEngine.SearchAsync(new SearchArgs<string, string>(ruleset, DateTime.MinValue, DateTime.MaxValue)).ConfigureAwait(false) : [];
+                var activeRulesCount = rules.Count(r => r.Active);
+                options.Add(new ExportRulesetOption
+                {
+                    ActiveRulesCount = activeRulesCount,
+                    CanExport = canExport,
+                    InactiveRulesCount = rules.Count - activeRulesCount,
+                    Name = ruleset,
+                });
+            }
+
+            return options;
+        }
+
         private static ExportDocumentBuilder CreateBuilder(AuthorizedRulesEngineInstance instance)
             => new ExportDocumentBuilder(instance.RulesEngine, instance.Name, TimeProvider.System);
     }

@@ -49,6 +49,48 @@ namespace Regulae.WebUI.Tests.Export
             document.Rulesets.Select(r => r.Name).Should().Equal("ExportOnly", "Full");
         }
 
+        [Fact]
+        public async Task GetExportRulesetOptionsAsync_GivenRulesetsWithoutReadOrExport_ReturnsThemAsNotExportable()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+            foreach (var (name, active) in new[] { ("First", true), ("Second", true), ("Third", false) })
+            {
+                var ruleResult = Rule.Create(name).InRuleset("Full").SetContent("content").Since(DateTime.UnixEpoch).WithActive(active).Build();
+                await rulesEngine.AddRuleAsync(ruleResult.Rule, RuleAddPriorityOption.AtLargestNumber);
+            }
+
+            var instance = CreateInstance(rulesEngine);
+
+            // Act
+            var options = await instance.GetExportRulesetOptionsAsync();
+
+            // Assert
+            options.Select(o => (o.Name, o.CanExport, o.ActiveRulesCount, o.InactiveRulesCount)).Should().Equal(
+                ("ExportOnly", false, 0, 0),
+                ("Full", true, 2, 1),
+                ("ReadOnly", false, 0, 0));
+        }
+
+        [Theory]
+        [InlineData("Full", true)]
+        [InlineData("ReadOnly", false)]
+        public async Task CanExportAnyRulesetAsync_GivenRuleset_ReturnsIfItCanBeExported(string ruleset, bool expected)
+        {
+            // Arrange
+            var rulesEngine = RulesEngineBuilder.CreateRulesEngine()
+                .SetInMemoryDataSource()
+                .Build();
+            await rulesEngine.CreateRulesetAsync(ruleset);
+            var instance = CreateInstance(rulesEngine);
+
+            // Act
+            var actual = await instance.CanExportAnyRulesetAsync();
+
+            // Assert
+            actual.Should().Be(expected);
+        }
+
         private static AuthorizedRulesEngineInstance CreateInstance(IRulesEngine rulesEngine)
         {
             return new AuthorizedRulesEngineInstance(

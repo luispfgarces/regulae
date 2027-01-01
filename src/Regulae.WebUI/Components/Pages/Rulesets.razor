@@ -23,6 +23,9 @@
     }
     else
     {
+        <div class="d-flex justify-content-end mb-3">
+            <Button Color="ButtonColor.Dark" Disabled="@(!this.canExport)" @onclick="OnExportJsonButtonClickAsync">Export JSON</Button>
+        </div>
         <Grid TItem="RulesetViewModel"
         DataProvider="LoadRulesetsAsync"
         PageSize="@DefaultPageSize"
@@ -62,8 +65,12 @@
     }
 </div>
 
+<Modal @ref="exportModal" Size="ModalSize.ExtraLarge" />
+
 @code {
     private const int DefaultPageSize = 5;
+    private bool canExport;
+    private Modal exportModal;
     private AuthorizedRulesEngineInstance instance;
     private Guid instanceId;
 
@@ -81,6 +88,7 @@
                     return;
                 }
 
+                this.canExport = await this.instance.CanExportAnyRulesetAsync();
                 this.instanceId = instanceIdResult.Value;
                 this.StateHasChanged();
             }
@@ -119,5 +127,17 @@
         await this.Storage.SetAsync(WebUIConstants.SelectedRulesetsStorageKey, new[] { rulesetId });
 
         this.NavigationManager.NavigateTo($"regulae-ui/search-rules");
+    }
+
+    private async Task OnExportJsonButtonClickAsync()
+    {
+        await this.exportModal.ShowAsync<ExportRulesets>(
+            title: "Export rulesets",
+            parameters: new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "CloseButtonCallback", EventCallback.Factory.Create(this.exportModal, async () => await this.exportModal.HideAsync()) },
+                { "ExportId", Guid.NewGuid() },
+                { "InstanceId", this.instanceId },
+            });
     }
 }
