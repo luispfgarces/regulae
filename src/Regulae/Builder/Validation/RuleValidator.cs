@@ -23,7 +23,11 @@ namespace Regulae.Builder.Validation
             this.RuleFor(r => r.Name).NotEmpty().WithErrorCode(Constants.ErrorCodes.R0001);
             this.RuleFor(r => r.Ruleset).NotEmpty().WithErrorCode(Constants.ErrorCodes.R0002);
             this.RuleFor(r => r.DateBegin).NotEmpty().WithErrorCode(Constants.ErrorCodes.R0003);
-            this.RuleFor(r => r.DateEnd).GreaterThanOrEqualTo(r => r.DateBegin).When(r => r.DateEnd != null).WithErrorCode(Constants.ErrorCodes.R0004);
+            this.RuleFor(r => r.DateEnd)
+                .Must((r, dateEnd) => IsSameOrAfter(dateEnd!.Value, r.DateBegin))
+                .When(r => r.DateEnd != null)
+                .WithErrorCode(Constants.ErrorCodes.R0004)
+                .WithMessage(r => $"'Date End' must be greater than or equal to '{r.DateBegin}'.");
             this.RuleFor(r => r.ContentContainer).NotNull().WithErrorCode(Constants.ErrorCodes.R0005);
             this.RuleFor(r => r.RootCondition).Custom((cn, cc) => cn?.PerformValidation(
                 new ConditionNodeValidationArgs<Rule>(this.composedConditionNodeValidator, cc, this.valueConditionNodeValidator)));
@@ -80,5 +84,11 @@ namespace Regulae.Builder.Validation
         }
 
         public static RuleValidator Instance { get; } = new RuleValidator();
+
+        // On updates, the date begin comes from the data source, which may return it in UTC, while the
+        // date end given by the API consumer may be in local time.
+        private static bool IsSameOrAfter(DateTime dateEnd, DateTime dateBegin) => dateEnd.Kind == dateBegin.Kind
+            ? dateEnd >= dateBegin
+            : dateEnd.ToUniversalTime() >= dateBegin.ToUniversalTime();
     }
 }
