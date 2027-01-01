@@ -3,13 +3,14 @@ namespace Regulae.WebUI.Tests.ViewModels
     using System;
     using FluentAssertions;
     using Regulae;
+    using Regulae.WebUI.Export;
     using Regulae.WebUI.ViewModels;
     using Xunit;
 
     public class RuleViewModelExtensionsTests
     {
         [Fact]
-        public void ToExportRulesModel_GivenRuleViewModel_ReturnsExportRulesModel()
+        public void ToExportRule_GivenRuleViewModel_ReturnsExportRule()
         {
             // Arrange
             var ruleViewModel = new RuleViewModel
@@ -47,7 +48,7 @@ namespace Regulae.WebUI.Tests.ViewModels
             };
 
             // Act
-            var actual = ruleViewModel.ToExportRulesModel();
+            var actual = ruleViewModel.ToExportRule();
 
             // Assert
             actual.Should().NotBeNull();
@@ -58,8 +59,15 @@ namespace Regulae.WebUI.Tests.ViewModels
             actual.DateEnd.Should().Be(ruleViewModel.DateEnd);
             actual.Name.Should().Be(ruleViewModel.Name);
             actual.Priority.Should().Be(ruleViewModel.Priority);
-            actual.RootCondition.Should().BeEquivalentTo(ruleViewModel.RootCondition);
-            actual.Ruleset.Should().Be(ruleViewModel.Ruleset);
+            var rootCondition = actual.RootCondition.Should().BeOfType<ExportComposedConditionNode>().Subject;
+            rootCondition.LogicalOperator.Should().Be("Or");
+            rootCondition.ChildConditionNodes.Should().BeEquivalentTo(
+                new[]
+                {
+                    new ExportValueConditionNode { Condition = "Condition1", DataType = "String", LogicalOperator = "Eval", Operand = "xyz", Operator = "Equal" },
+                    new ExportValueConditionNode { Condition = "Condition2", DataType = "Integer", LogicalOperator = "Eval", Operand = "123", Operator = "Equal" },
+                },
+                o => o.RespectingRuntimeTypes().WithStrictOrdering());
         }
 
         [Fact]

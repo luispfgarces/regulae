@@ -438,7 +438,7 @@
         if (this.rulesGrid.CurrentItemsCount.GetValueOrDefault(0) > 0 && this.canExportShownRules)
         {
             var response = await this.rulesGrid.DataProvider();
-            var rules = response.Select(r => r.ToExportRulesModel()).ToArray();
+            var document = await this.instance.ExportSearchAsync(response.ToList());
             switch (this.rulesFilterControlsCurrentTabName)
             {
                 case "SelectorTab":
@@ -466,9 +466,8 @@
                 parameters: new Dictionary<string, object>(StringComparer.Ordinal)
                 {
                     { "CloseButtonCallback", EventCallback.Factory.Create(this.exportModal, async () => await this.exportModal.HideAsync()) },
-                    { "CloseButtonEnable", true },
+                    { "Document", document },
                     { "ExportFileName", this.exportFileName },
-                    { "Rules", rules },
                 });
         }
     }
