@@ -138,8 +138,8 @@
                         <DropdownToggleButton><span class="me-1">Actions</span><Icon Name="IconName.LightningFill" Color="IconColor.Light" /></DropdownToggleButton>
                         <DropdownMenu>
                             <DropdownItem Type="DropdownItemType.Button"
-                            @onclick="OnExportJsonButtonClickAsync"
-                            Disabled="@(this.rulesGrid.CurrentItemsCount.GetValueOrDefault(0) <= 0 || !this.canExportShownRules)">Export JSON</DropdownItem>
+                            @onclick="OnExportButtonClickAsync"
+                            Disabled="@(this.rulesGrid.CurrentItemsCount.GetValueOrDefault(0) <= 0 || !this.canExportShownRules)">Export</DropdownItem>
                         </DropdownMenu>
                     </Dropdown>
                 </div>
@@ -433,7 +433,7 @@
         await this.rulesGrid.RefreshAsync();
     }
 
-    private async Task OnExportJsonButtonClickAsync()
+    private async Task OnExportButtonClickAsync()
     {
         if (this.rulesGrid.CurrentItemsCount.GetValueOrDefault(0) > 0 && this.canExportShownRules)
         {
