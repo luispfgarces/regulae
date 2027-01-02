@@ -46,6 +46,18 @@
                     <Badge Color="BadgeColor.Secondary" IndicatorType="BadgeIndicatorType.RoundedPill" Class="p-2">Deactivated</Badge>
                 }
             </GridColumn>
+            @if (this.ShowUpdateColumn)
+            {
+                <GridColumn TItem="RuleViewModel" HeaderText="Update" PropertyName="Id" Filterable="false" Sortable="false">
+                    @if (this.CanUpdateRule(context))
+                    {
+                        <Button Color="ButtonColor.Secondary" Size="ButtonSize.Small" aria-label="@($"Update rule {context.Name}")" @onclick="() => this.UpdateButtonCallback.InvokeAsync(context)">
+                            <Icon Name="IconName.PencilFill" />
+                            <span>Update</span>
+                        </Button>
+                    }
+                </GridColumn>
+            }
         </GridColumns>
         <GridDetailView TItem="RuleViewModel">
             <Tabs EnableFadeEffect="true">
@@ -98,7 +110,16 @@
     public int? CurrentItemsCount { get; private set; }
 
     [Parameter]
+    public Func<RuleViewModel, bool> CanUpdateRule { get; set; } = _ => false;
+
+    [Parameter]
     public RulesGridProviderDelegate DataProvider { get; set; }
+
+    [Parameter]
+    public bool ShowUpdateColumn { get; set; }
+
+    [Parameter]
+    public EventCallback<RuleViewModel> UpdateButtonCallback { get; set; }
 
     public async Task RefreshAsync()
     {

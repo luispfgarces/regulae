@@ -167,6 +167,24 @@ namespace Regulae.WebUI.Authorization
         public Task<OperationResult> UpdateRuleAsync(Rule rule)
             => this.ChangeRuleAsync(WebUIActions.RulesUpdate, rule, rule?.Active, () => this.inner.UpdateRuleAsync(rule));
 
+        private static WebUIActions GetRequiredActions(Rule storedRule, Rule rule, bool active)
+        {
+            var actions = WebUIActions.None;
+            if (storedRule.Active != active)
+            {
+                actions |= WebUIActions.RulesActivate;
+            }
+
+            if (storedRule.Priority != rule.Priority || ToUtc(storedRule.DateEnd) != ToUtc(rule.DateEnd))
+            {
+                actions |= WebUIActions.RulesUpdate;
+            }
+
+            return actions;
+
+            static DateTime? ToUtc(DateTime? date) => date is { Kind: DateTimeKind.Local } localDate ? localDate.ToUniversalTime() : date;
+        }
+
         private static OperationError CreateDeniedError(string code, string message) => OperationError.Create(code, $"Access denied: {message}");
 
         private async Task<OperationResult> ChangeAsync(Change change)
@@ -223,12 +241,17 @@ namespace Regulae.WebUI.Authorization
             }
         }
 
-        private Task<OperationResult> ChangeRuleAsync(WebUIActions action, Rule rule, bool? active, Func<Task<OperationResult>> saveAsync)
+        private async Task<OperationResult> ChangeRuleAsync(WebUIActions action, Rule rule, bool? active, Func<Task<OperationResult>> saveAsync)
         {
-            Rule storedRule = null;
-            return this.ChangeAsync(new Change
+            // What changes on the rule decides the permissions needed.
+            var before = rule is null
+                ? null
+                : await this.TryGetStateAsync(async () => new WebUIChangeState(await this.GetStoredRuleAsync(rule).ConfigureAwait(false))).ConfigureAwait(false);
+            var storedRule = before?.Rule;
+            return await this.ChangeAsync(new Change
             {
                 Action = action,
+                AlsoRequires = storedRule is null ? WebUIActions.RulesActivate | WebUIActions.RulesUpdate : GetRequiredActions(storedRule, rule, active ?? rule.Active),
                 Ruleset = rule?.Ruleset,
                 RuleName = rule?.Name,
                 GetAfterAsync = isSaved =>
@@ -241,13 +264,9 @@ namespace Regulae.WebUI.Authorization
 
                     return this.GetRuleAfterAsync(rule, attemptedRule, isSaved);
                 },
-                GetBeforeAsync = async () =>
-                {
-                    storedRule = rule is null ? null : await this.GetStoredRuleAsync(rule).ConfigureAwait(false);
-                    return storedRule is null ? null : new WebUIChangeState(storedRule);
-                },
+                GetBeforeAsync = () => Task.FromResult(storedRule is null ? null : before),
                 SaveAsync = saveAsync,
-            });
+            }).ConfigureAwait(false);
         }
 
         private UnauthorizedAccessException Denied(WebUIActions action, string ruleset, string description)
