@@ -8,6 +8,7 @@ namespace Regulae.WebUI.Services
     using Microsoft.AspNetCore.Components.Authorization;
     using Microsoft.Extensions.Logging;
     using Regulae.WebUI.Authorization;
+    using Regulae.WebUI.Changes;
 
     /// <summary>
     /// The current user's view of the Web UI, scoped to a Blazor circuit. Resolves the user once,
@@ -16,7 +17,9 @@ namespace Regulae.WebUI.Services
     internal sealed class WebUIAuthorizationContext
     {
         private static readonly ClaimsPrincipal anonymousUser = new ClaimsPrincipal(new ClaimsIdentity());
+        private readonly bool allowChanges;
         private readonly AuthenticationStateProvider authenticationStateProvider;
+        private readonly IEnumerable<IWebUIChangeListener> changeListeners;
         private readonly IRulesEngineInstanceProvider instanceProvider;
         private readonly ILogger logger;
         private readonly ConcurrentDictionary<(string Instance, string Ruleset), WebUIActions> permissionsCache;
@@ -27,10 +30,14 @@ namespace Regulae.WebUI.Services
             IWebUIPermissionProvider permissionProvider,
             IRulesEngineInstanceProvider instanceProvider,
             ILoggerFactory loggerFactory,
+            WebUIOptions options,
+            IEnumerable<IWebUIChangeListener> changeListeners,
             AuthenticationStateProvider authenticationStateProvider = null)
         {
             this.permissionProvider = permissionProvider;
             this.instanceProvider = instanceProvider;
+            this.allowChanges = options.AllowChanges;
+            this.changeListeners = changeListeners;
             this.authenticationStateProvider = authenticationStateProvider;
             this.logger = loggerFactory?.CreateLogger("Regulae.WebUI.Authorization");
             this.permissionsCache = new ConcurrentDictionary<(string, string), WebUIActions>();
@@ -86,6 +93,11 @@ namespace Regulae.WebUI.Services
             {
                 var currentUser = await this.GetUserAsync().ConfigureAwait(false);
                 allowed = await this.permissionProvider.GetAllowedActionsAsync(new WebUIPermissionContext(currentUser, instance, ruleset)).ConfigureAwait(false);
+                if (!this.allowChanges)
+                {
+                    allowed &= ~AuthorizingRulesEngine.ChangeActions;
+                }
+
                 this.permissionsCache[key] = allowed;
             }
 
@@ -111,9 +123,11 @@ namespace Regulae.WebUI.Services
             var rulesEngine = new AuthorizingRulesEngine(
                 instance.RulesEngine,
                 instance.Name,
-                currentUser.Identity?.Name ?? "(anonymous)",
+                currentUser,
                 IsAllowedOnInstanceAsync,
-                this.logger);
+                this.logger,
+                this.changeListeners,
+                this.allowChanges);
             return new AuthorizedRulesEngineInstance(instance.Id, instance.Name, rulesEngine, IsAllowedOnInstanceAsync);
         }
     }

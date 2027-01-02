@@ -174,7 +174,36 @@ namespace Regulae.WebUI.Tests.Authorization
             (await pricing.IsAllowedAsync(WebUIActions.All, Taxes)).Should().BeTrue();
         }
 
-        private static async Task<WebUIAuthorizationContext> CreateContextAsync(ClaimsPrincipal user, Action<WebUIAuthorizationOptions> configure)
+        [Fact]
+        public async Task GetInstanceAsync_ChangesNotAllowed_AllowsOnlyActionsThatChangeNothing()
+        {
+            // Arrange
+            const WebUIActions changes = WebUIActions.RulesCreate | WebUIActions.RulesUpdate | WebUIActions.RulesActivate | WebUIActions.RulesImport
+                | WebUIActions.RulesetsCreate | WebUIActions.ConditionsCreate | WebUIActions.InstanceAdmin;
+            var context = await CreateContextAsync(user: null, configure: null, new WebUIOptions());
+            var instance = await context.GetInstanceAsync(GuidGenerator.GenerateFromString("Pricing"));
+
+            // Act
+            var allowed = new List<WebUIActions>();
+            foreach (var action in Enum.GetValues<WebUIActions>().Where(a => System.Numerics.BitOperations.IsPow2((int)a)))
+            {
+                if (await instance.IsAllowedAsync(action, Discounts))
+                {
+                    allowed.Add(action);
+                }
+            }
+
+            var result = await instance.RulesEngine.CreateRulesetAsync("NewRuleset");
+
+            // Assert
+            allowed.Aggregate((a, b) => a | b).Should().Be(WebUIActions.All & ~changes);
+            result.IsSuccess.Should().BeFalse();
+        }
+
+        private static async Task<WebUIAuthorizationContext> CreateContextAsync(
+            ClaimsPrincipal user,
+            Action<WebUIAuthorizationOptions> configure,
+            WebUIOptions webUIOptions = null)
         {
             var instanceProvider = new RulesEngineInstanceProvider();
             var pricing = await CreateRulesEngineAsync();
@@ -192,7 +221,7 @@ namespace Regulae.WebUI.Tests.Authorization
             }
 
             var authenticationStateProvider = user is null ? null : new FixedAuthenticationStateProvider(user);
-            return new WebUIAuthorizationContext(permissionProvider, instanceProvider, NullLoggerFactory.Instance, authenticationStateProvider!);
+            return new WebUIAuthorizationContext(permissionProvider, instanceProvider, NullLoggerFactory.Instance, webUIOptions ?? new WebUIOptions { AllowChanges = true }, [], authenticationStateProvider!);
         }
 
         private static async Task<IRulesEngine> CreateRulesEngineAsync()

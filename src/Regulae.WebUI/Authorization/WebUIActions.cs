@@ -75,7 +75,7 @@ namespace Regulae.WebUI.Authorization
         RulesImport = 1 << 11,
 
         /// <summary>
-        /// Instance scope, reserved for future use. Creating rulesets. Configured as <c>Rulesets.Create</c>.
+        /// Instance scope. Creating rulesets, when the Web UI allows changes. Configured as <c>Rulesets.Create</c>.
         /// </summary>
         RulesetsCreate = 1 << 12,
 
