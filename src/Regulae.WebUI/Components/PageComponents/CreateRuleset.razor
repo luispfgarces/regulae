@@ -1,0 +1,88 @@
+@attribute [ExcludeFromCodeCoverage]
+@rendermode InteractiveServer
+@inject WebUIAuthorizationContext AuthorizationContext
+
+<form @onsubmit="OnSubmitAsync">
+    <div class="mb-3">
+        <label for="createRulesetName" class="form-label">Name</label>
+        <input type="text" id="createRulesetName" class="form-control" autocomplete="off" disabled="@(this.isSaving)" @bind="form.Name" @bind:event="oninput" />
+        <div class="form-text">A ruleset can't be renamed after it is created.</div>
+    </div>
+
+    @if (this.form.Errors.Count > 0)
+    {
+        <Alert Color="AlertColor.Danger">
+            @foreach (var error in this.form.Errors)
+            {
+                <div>@(error)</div>
+            }
+        </Alert>
+    }
+
+    <hr />
+
+    <div class="d-flex justify-content-end">
+        <Button Type="ButtonType.Submit" Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.isSaving)">Create</Button>
+        <Button Color="ButtonColor.Secondary" Disabled="@(this.isSaving)" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+    </div>
+</form>
+
+@code {
+    private Guid? currentFormId;
+    private CreateRulesetForm form = new CreateRulesetForm();
+    private bool isSaving;
+
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// Called with the name of the new ruleset.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> CreatedCallback { get; set; }
+
+    /// <summary>
+    /// Identifies each time the modal is opened, because the modal reuses this component and it must start over.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Guid FormId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InstanceId { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (this.FormId != this.currentFormId)
+        {
+            this.currentFormId = this.FormId;
+            this.form = new CreateRulesetForm();
+            this.isSaving = false;
+        }
+    }
+
+    private async Task OnSubmitAsync()
+    {
+        if (this.isSaving)
+        {
+            return;
+        }
+
+        var submittedForm = this.form;
+        this.isSaving = true;
+        try
+        {
+            var instance = await this.AuthorizationContext.GetInstanceAsync(this.InstanceId);
+            if (await submittedForm.SaveAsync(instance.RulesEngine))
+            {
+                await this.CreatedCallback.InvokeAsync(submittedForm.Name);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(submittedForm, this.form))
+            {
+                this.isSaving = false;
+            }
+        }
+    }
+}

@@ -84,6 +84,7 @@ namespace Regulae.WebUI.Sample
             app.UseRegulaeWebUI(opt =>
             {
                 opt.DocumentTitle = "Sample rules";
+                opt.AllowChanges = true;
             });
 
             app.MapControllerRoute(

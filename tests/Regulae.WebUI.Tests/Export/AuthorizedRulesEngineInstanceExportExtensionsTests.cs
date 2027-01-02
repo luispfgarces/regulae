@@ -96,7 +96,7 @@ namespace Regulae.WebUI.Tests.Export
             return new AuthorizedRulesEngineInstance(
                 Guid.NewGuid(),
                 "Sample",
-                new AuthorizingRulesEngine(rulesEngine, "Sample", "ana", IsAllowedAsync, logger: null),
+                new AuthorizingRulesEngine(rulesEngine, "Sample", new System.Security.Claims.ClaimsPrincipal(), IsAllowedAsync, logger: null, listeners: [], allowChanges: false),
                 IsAllowedAsync);
 
             static ValueTask<bool> IsAllowedAsync(WebUIActions action, string ruleset) => new ValueTask<bool>(action switch

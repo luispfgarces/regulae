@@ -54,6 +54,20 @@ app.UseRegulaeWebUI(opt =>
 
 The `UseRegulaeWebUI` method allows you to configure the Web UI options, such as the document title. Be aware that the "use" methods ordering is important to make sure the Web UI works.
 
+### 3. Allow changes (optional)
+
+The Web UI is read-only by default. To let users make changes, such as creating rulesets, set `AllowChanges`:
+
+```csharp
+app.UseRegulaeWebUI(opt =>
+{
+    opt.AllowChanges = true;
+});
+```
+
+!!! warning "Anyone can make changes unless you configure permissions"
+    `AllowChanges` only turns the feature on. Without [permissions](#permissions), everyone who can reach the Web UI can then make every change. With permissions, users can make only the changes that a grant allows.
+
 ## Authentication and authorization
 
 By default the Web UI is anonymous and everyone who can reach `/regulae-ui` can use all of it. Both features below are optional and independent: you can restrict what users can do without asking them to sign in, sign users in without restricting anything, or combine both.
@@ -136,9 +150,12 @@ Actions:
 | `Rules.Match` | Ruleset | Matching rules, including RQL `MATCH`. |
 | `Rules.Export` | Ruleset | Exporting rules. Exporting whole rulesets from the rulesets page also needs `Rules.Read`. See [Export rules](web-ui-export-rules.md). |
 | `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
-| `*` | Both | Every action. |
+| `Rulesets.Create` | Instance | Creating rulesets. Needs `AllowChanges`. |
+| `*` | Both | Every action. Actions that change something still need `AllowChanges`. |
 
-`Rulesets.Create`, `Conditions.Create`, `Instance.Admin`, `Rules.Create`, `Rules.Update`, `Rules.Activate` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
+`Conditions.Create`, `Instance.Admin`, `Rules.Create`, `Rules.Update`, `Rules.Activate` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
+
+To stop users from creating rulesets while they can make other changes, don't grant them `Rulesets.Create` or `*`. Do this when your application uses a generic rules engine with an enum for the rulesets: it can't read a ruleset whose name is not in the enum. The same applies to `Conditions.Create` and the enum for the conditions.
 
 Ruleset actions need an instance action to be reachable: a user who can't see an instance (`Instance.View`) can't reach its rulesets. Hidden rulesets behave as if they didn't exist, and RQL reports them as "not found or you don't have permission to see it".
 
@@ -189,6 +206,48 @@ Grants are checked when the application starts, and it fails with a list of ever
 
 A user's permissions are worked out when they open the Web UI and stay the same until they reload the page. For rules that don't fit grants, register your own `IWebUIPermissionProvider` after `AddRegulaeWebUI`.
 
+### Audit changes
+
+To keep a record of the changes made through the Web UI, implement `IWebUIChangeListener` (in the `Regulae.WebUI.Changes` namespace) and register it. You can register several.
+
+```csharp
+public class AuditListener : IWebUIChangeListener
+{
+    private readonly IAuditStore auditStore;
+
+    public AuditListener(IAuditStore auditStore)
+    {
+        this.auditStore = auditStore;
+    }
+
+    public async ValueTask OnChangeAsync(WebUIChangeContext context)
+    {
+        await this.auditStore.SaveAsync(
+            context.OccurredAt, context.User.Identity?.Name, context.Action.ToString(), context.Instance, context.Ruleset, context.Outcome.ToString());
+    }
+}
+```
+
+```csharp
+builder.Services.AddScoped<IWebUIChangeListener, AuditListener>();
+```
+
+It is called after every attempt to make a change, whether it worked or not:
+
+| `WebUIChangeContext` | Content |
+| --- | --- |
+| `User` | The signed-in user, or an anonymous one. |
+| `Instance`, `Ruleset` | Where the change was made. There is no ruleset when a condition is created. |
+| `Action` | The `WebUIActions` value, such as `RulesetsCreate`. |
+| `Before`, `After` | The `Rule`, the `RuleNames` in order, or the `Condition`, before and after the change. If the change was not saved, `After` is what the user tried to save. Both are empty when a ruleset is created. |
+| `Outcome` | `Succeeded`, `Failed` (rejected by the rules engine), `Denied` (not allowed) or `Error` (an exception). |
+| `Errors`, `Exception` | Why it didn't succeed. |
+| `OccurredAt` | UTC date and time. |
+
+Listeners can't prevent or undo a change, and the user waits for them. If one throws an exception, the Web UI logs it, calls the other listeners and shows the user the real result. Changes made by your application's own code are not reported.
+
+The Web UI also writes every attempt to the application's log, with or without listeners.
+
 ### Middleware order
 
 With authentication on, add `UseAuthentication` and `UseAuthorization` between `UseRouting` and `UseAntiforgery`, before `UseRegulaeWebUI`:
@@ -210,6 +269,7 @@ The Web UI allows you to:
 - View all registered rules engine instances.
 - Inspect the rules of each ruleset.
 - Match rules using a form.
+- Create rulesets, when [changes are allowed](#3-allow-changes-optional).
 - Use the RQL (Regulae Query Language) terminal to interact with the rules engine.
 
 When permissions are configured, users only see the instances, rulesets and features they are allowed to use.

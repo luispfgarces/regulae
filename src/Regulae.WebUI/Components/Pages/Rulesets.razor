@@ -24,9 +24,13 @@
     else
     {
         <div class="d-flex justify-content-end mb-3">
+            @if (this.canCreateRuleset)
+            {
+                <Button Color="ButtonColor.Primary" Class="me-2" @onclick="OnCreateButtonClickAsync">Create ruleset</Button>
+            }
             <Button Color="ButtonColor.Dark" Disabled="@(!this.canExport)" @onclick="OnExportButtonClickAsync">Export</Button>
         </div>
-        <Grid TItem="RulesetViewModel"
+        <Grid @ref="rulesetsGrid" TItem="RulesetViewModel"
         DataProvider="LoadRulesetsAsync"
         PageSize="@DefaultPageSize"
         AllowPaging="true"
@@ -66,13 +70,19 @@
 </div>
 
 <Modal @ref="exportModal" Size="ModalSize.ExtraLarge" />
+<Modal @ref="createModal" />
+<Toasts class="p-3" Messages="toastMessages" AutoHide="true" Delay="5000" Placement="ToastsPlacement.TopRight" />
 
 @code {
     private const int DefaultPageSize = 5;
+    private readonly List<ToastMessage> toastMessages = new List<ToastMessage>();
+    private bool canCreateRuleset;
     private bool canExport;
+    private Modal createModal;
     private Modal exportModal;
     private AuthorizedRulesEngineInstance instance;
     private Guid instanceId;
+    private Grid<RulesetViewModel> rulesetsGrid;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -88,6 +98,7 @@
                     return;
                 }
 
+                this.canCreateRuleset = await this.instance.IsAllowedAsync(WebUIActions.RulesetsCreate);
                 this.canExport = await this.instance.CanExportAnyRulesetAsync();
                 this.instanceId = instanceIdResult.Value;
                 this.StateHasChanged();
@@ -127,6 +138,27 @@
         await this.Storage.SetAsync(WebUIConstants.SelectedRulesetsStorageKey, new[] { rulesetId });
 
         this.NavigationManager.NavigateTo($"regulae-ui/search-rules");
+    }
+
+    private async Task OnCreateButtonClickAsync()
+    {
+        await this.createModal.ShowAsync<CreateRuleset>(
+            title: "Create ruleset",
+            parameters: new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "CloseButtonCallback", EventCallback.Factory.Create(this, async () => await this.createModal.HideAsync()) },
+                { "CreatedCallback", EventCallback.Factory.Create<string>(this, this.OnRulesetCreatedAsync) },
+                { "FormId", Guid.NewGuid() },
+                { "InstanceId", this.instanceId },
+            });
+    }
+
+    private async Task OnRulesetCreatedAsync(string name)
+    {
+        await this.createModal.HideAsync();
+        this.toastMessages.Add(new ToastMessage(ToastType.Success, $"Ruleset '{name}' was created."));
+        this.canExport = await this.instance.CanExportAnyRulesetAsync();
+        await this.rulesetsGrid.RefreshDataAsync();
     }
 
     private async Task OnExportButtonClickAsync()
