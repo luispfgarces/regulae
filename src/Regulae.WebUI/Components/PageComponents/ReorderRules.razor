@@ -1,0 +1,214 @@
+@attribute [ExcludeFromCodeCoverage]
+@rendermode InteractiveServer
+@using System.Globalization
+@inject WebUIAuthorizationContext AuthorizationContext
+
+@if (this.Rulesets.Count > 1)
+{
+    <div class="mb-3">
+        <label for="reorderRuleset" class="form-label">Ruleset</label>
+        <select id="reorderRuleset" class="form-select" disabled="@(this.isLoading || this.isSaving || this.form?.HasChanges == true)" value="@(this.ruleset)" @onchange="OnRulesetChangeAsync">
+            @foreach (var option in this.Rulesets)
+            {
+                <option value="@(option)">@(option)</option>
+            }
+        </select>
+        @if (this.form?.HasChanges == true)
+        {
+            <div class="form-text">Save or reset the new order to choose another ruleset.</div>
+        }
+    </div>
+}
+
+@if (this.isLoading)
+{
+    <div class="d-flex justify-content-center">
+        <Spinner Type="SpinnerType.Border" />
+        <span class="ms-2">Loading... Please wait.</span>
+    </div>
+}
+else if (this.form is null)
+{
+    <Alert Color="AlertColor.Warning">You don't have permission to re-order these rules.</Alert>
+}
+else if (this.form.Items.Count == 0)
+{
+    <p class="text-secondary">This ruleset has no rules.</p>
+}
+else
+{
+    <p class="text-secondary small">@(this.hint) Drag the rules, or type a new position. Deactivated rules also have a priority.</p>
+    <div class="overflow-auto" style="max-height: 50vh;">
+        <SortableList TItem="ReorderRulesForm.Item" Data="this.form.Items" Handle=".reorder-handle" OnUpdate="OnItemDropped">
+            <ItemTemplate Context="item">
+                @{
+                    var position = this.form.Items.IndexOf(item) + 1;
+                }
+                <div class="d-flex align-items-center">
+                    <span class="reorder-handle me-2" style="cursor: grab;" aria-hidden="true"><Icon Name="IconName.GripVertical" /></span>
+                    <input type="number" @key="(item.Name, this.movesCount)" class="form-control form-control-sm me-3" style="width: 5.5rem;" min="1" max="@(this.form.Items.Count)"
+                        aria-label="@($"Position of rule {item.Name}")" disabled="@(this.isSaving)" value="@(position)" @onchange="args => this.OnPositionChange(item, args)" />
+                    <span class="text-break">@(item.Name)</span>
+                    @if (!item.Active)
+                    {
+                        <Badge Color="BadgeColor.Secondary" IndicatorType="BadgeIndicatorType.RoundedPill" Class="ms-2">Deactivated</Badge>
+                    }
+                    @if (position != item.OriginalPriority)
+                    {
+                        <span class="ms-auto ps-2 text-secondary text-nowrap">was @(item.OriginalPriority)</span>
+                    }
+                </div>
+            </ItemTemplate>
+        </SortableList>
+    </div>
+}
+
+@if (this.form?.Errors.Count > 0)
+{
+    <Alert Color="AlertColor.Danger" Class="mt-3">
+        @foreach (var error in this.form.Errors)
+        {
+            <div>@(error)</div>
+        }
+    </Alert>
+}
+
+<hr />
+
+<div class="d-flex justify-content-end">
+    @if (this.form is not null)
+    {
+        @if (this.form.MustReload)
+        {
+            <Button Color="ButtonColor.Primary" Class="me-2" @onclick="LoadAsync">Reload</Button>
+        }
+        else
+        {
+            <Button Color="ButtonColor.Secondary" Outline="true" Class="me-2" Disabled="@(this.isSaving || !this.form.HasChanges)" @onclick="LoadAsync">Reset</Button>
+            <Button Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.isSaving || !this.form.HasChanges)" @onclick="OnSaveButtonClickAsync">Save</Button>
+        }
+    }
+    <Button Color="ButtonColor.Secondary" Disabled="@(this.isSaving)" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+</div>
+
+@code {
+    private Guid? currentFormId;
+    private ReorderRulesForm form;
+    private string hint;
+    private bool isLoading = true;
+    private bool isSaving;
+    private int loadsCount;
+    private int movesCount;
+    private string ruleset;
+
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// Identifies each time the modal is opened, because the modal reuses this component and it must start over.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Guid FormId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InstanceId { get; set; }
+
+    /// <summary>
+    /// Called with the name of the ruleset.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> ReorderedCallback { get; set; }
+
+    /// <summary>
+    /// The rulesets that the user can choose from.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Rulesets { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (this.FormId != this.currentFormId)
+        {
+            this.currentFormId = this.FormId;
+            this.ruleset = this.Rulesets[0];
+            await this.LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var load = ++this.loadsCount;
+        this.form = null;
+        this.isLoading = true;
+        this.isSaving = false;
+
+        // Shows the loading message, which also makes the sortable list start over.
+        this.StateHasChanged();
+        await Task.Yield();
+
+        var instance = await this.AuthorizationContext.GetInstanceAsync(this.InstanceId);
+        var loadedForm = instance is null ? null : await ReorderRulesForm.LoadAsync(instance, this.ruleset);
+        if (load != this.loadsCount)
+        {
+            return;
+        }
+
+        if (instance is not null)
+        {
+            this.hint = instance.RulesEngine.Options.PriorityCriteria == PriorityCriterias.PrioritizeLargestNumber
+                ? "When several rules match, the one closest to the bottom wins."
+                : "When several rules match, the one closest to the top wins.";
+        }
+
+        this.form = loadedForm;
+        this.isLoading = false;
+    }
+
+    private void OnItemDropped(SortableListEventArgs args)
+    {
+        this.form.MoveTo(this.form.Items[args.OldIndex], args.NewIndex + 1);
+        this.movesCount++;
+    }
+
+    private void OnPositionChange(ReorderRulesForm.Item item, ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var position))
+        {
+            this.form.MoveTo(item, position);
+        }
+
+        // Creates the boxes again, so that a position that was not accepted is not left there.
+        this.movesCount++;
+    }
+
+    private async Task OnRulesetChangeAsync(ChangeEventArgs args)
+    {
+        this.ruleset = args.Value?.ToString();
+        await this.LoadAsync();
+    }
+
+    private async Task OnSaveButtonClickAsync()
+    {
+        if (this.isSaving)
+        {
+            return;
+        }
+
+        var savedForm = this.form;
+        this.isSaving = true;
+        try
+        {
+            if (await savedForm.SaveAsync())
+            {
+                await this.ReorderedCallback.InvokeAsync(this.ruleset);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(savedForm, this.form))
+            {
+                this.isSaving = false;
+            }
+        }
+    }
+}

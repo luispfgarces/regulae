@@ -134,7 +134,11 @@
                 </div>
                 <div class="col-lg-4" style="text-align:right">
                     <em><Badge Color="BadgeColor.Light">@priorityCriteria <Tooltip Title="@priorityCriteriaTooltip"><Icon Name="IconName.QuestionCircleFill" /></Tooltip></Badge></em>
-                    <Dropdown Color="DropdownColor.Dark">
+                    @if (this.reorderableRulesets.Count > 0)
+                    {
+                        <Button Color="ButtonColor.Dark" Outline="true" Class="me-2" @onclick="OnReorderButtonClickAsync">Re-order</Button>
+                    }
+                    <Dropdown Color="DropdownColor.Dark" Class="d-inline-block">
                         <DropdownToggleButton><span class="me-1">Actions</span><Icon Name="IconName.LightningFill" Color="IconColor.Light" /></DropdownToggleButton>
                         <DropdownMenu>
                             <DropdownItem Type="DropdownItemType.Button"
@@ -154,10 +158,12 @@
 </div>
 
 <Modal @ref="exportModal" Size="ModalSize.ExtraLarge" />
+<Modal @ref="reorderModal" Size="ModalSize.Large" />
 <Modal @ref="updateModal" Size="ModalSize.Large" />
 <Toasts class="p-3" Messages="toastMessages" AutoHide="true" Delay="5000" Placement="ToastsPlacement.TopRight" />
 
 @code {
+    private readonly List<string> reorderableRulesets = new List<string>();
     private readonly List<ToastMessage> toastMessages = new List<ToastMessage>();
     private readonly HashSet<string> updatableRulesets = new HashSet<string>(StringComparer.Ordinal);
     private bool allRulesetsSelected;
@@ -174,6 +180,7 @@
     private DotNetObjectReference<SearchRules> page;
     private string priorityCriteria;
     private string priorityCriteriaTooltip;
+    private Modal reorderModal;
     private IRqlEngine rqlEngine;
     private int rqlPromptInitializeAttempts;
     private bool rqlPromptInitialized;
@@ -228,8 +235,13 @@
                 // The selector browses whole rulesets, so it only offers rulesets the user can read.
                 var rulesets = await this.instance.RulesEngine.GetRulesetsAsync();
                 var readableRulesets = new List<Ruleset>();
-                foreach (var ruleset in rulesets.Values)
+                foreach (var ruleset in rulesets.Values.OrderBy(r => r.Name))
                 {
+                    if (await ReorderRulesForm.CanOpenAsync(this.instance, ruleset.Name))
+                    {
+                        this.reorderableRulesets.Add(ruleset.Name);
+                    }
+
                     if (await UpdateRuleForm.CanOpenAsync(this.instance, ruleset.Name))
                     {
                         this.updatableRulesets.Add(ruleset.Name);
@@ -444,6 +456,29 @@
 
         await this.Storage.SetAsync(WebUIConstants.SelectedRulesetsStorageKey, this.rulesetIds);
         this.StateHasChanged();
+        await this.rulesGrid.RefreshAsync();
+    }
+
+    private async Task OnReorderButtonClickAsync()
+    {
+        // Offers the selected rulesets, or all of them when none is selected.
+        var selectedRulesets = this.rulesets.Where(r => this.rulesetIds.Contains(r.Id)).Select(r => r.Name).Intersect(this.reorderableRulesets, StringComparer.Ordinal).ToList();
+        await this.reorderModal.ShowAsync<ReorderRules>(
+            title: selectedRulesets.Count == 1 ? $"Re-order rules of {selectedRulesets[0]}" : "Re-order rules",
+            parameters: new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "CloseButtonCallback", EventCallback.Factory.Create(this, async () => await this.reorderModal.HideAsync()) },
+                { "FormId", Guid.NewGuid() },
+                { "InstanceId", this.instance.Id },
+                { "ReorderedCallback", EventCallback.Factory.Create<string>(this, this.OnRulesReorderedAsync) },
+                { "Rulesets", selectedRulesets.Count > 0 ? selectedRulesets : this.reorderableRulesets },
+            });
+    }
+
+    private async Task OnRulesReorderedAsync(string ruleset)
+    {
+        await this.reorderModal.HideAsync();
+        this.toastMessages.Add(new ToastMessage(ToastType.Success, $"The rules of ruleset '{ruleset}' were re-ordered."));
         await this.rulesGrid.RefreshAsync();
     }
 
