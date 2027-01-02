@@ -102,9 +102,9 @@ namespace Regulae.WebUI.Authorization
 
         public Task<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames)
             => this.GuardWriteAsync(
-                WebUIActions.RulesUpdate,
+                WebUIActions.RulesRead | WebUIActions.RulesUpdate,
                 ruleset,
-                () => this.GuardWriteAsync(WebUIActions.RulesRead, ruleset, () => this.inner.ReorderRulesAsync(ruleset, ruleNames)));
+                () => this.inner.ReorderRulesAsync(ruleset, ruleNames));
 
         public async Task<IReadOnlyCollection<Rule>> SearchAsync(SearchArgs<string, string> searchArgs)
         {
@@ -144,20 +144,20 @@ namespace Regulae.WebUI.Authorization
             }
         }
 
-        private async Task<OperationResult> GuardWriteAsync(WebUIActions action, string ruleset, Func<Task<OperationResult>> write)
+        private async Task<OperationResult> GuardWriteAsync(WebUIActions actions, string ruleset, Func<Task<OperationResult>> write)
         {
-            if (await this.isAllowedAsync(action, ruleset).ConfigureAwait(false))
+            if (await this.isAllowedAsync(actions, ruleset).ConfigureAwait(false))
             {
                 return await write().ConfigureAwait(false);
             }
 
             this.logger?.LogWarning(
-                "Regulae Web UI denied {Action} to user '{User}' on instance '{Instance}', ruleset '{Ruleset}'.",
-                action,
+                "Regulae Web UI denied {Actions} to user '{User}' on instance '{Instance}', ruleset '{Ruleset}'.",
+                actions,
                 this.userName,
                 this.instanceName,
                 ruleset);
-            return Operation.Failure(OperationError.Create(AccessDeniedErrorCode, $"Access denied: you don't have permission to perform {action}."));
+            return Operation.Failure(OperationError.Create(AccessDeniedErrorCode, $"Access denied: you don't have permission to perform {actions}."));
         }
 
         private async ValueTask<bool> IsAllowedAnyAsync(WebUIActions actions, string ruleset)
