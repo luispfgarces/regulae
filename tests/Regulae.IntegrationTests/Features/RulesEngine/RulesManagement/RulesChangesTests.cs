@@ -113,6 +113,111 @@ namespace Regulae.IntegrationTests.Features.RulesEngine.RulesManagement
             (await SearchAllAsync(rulesEngine)).Single().DateEnd.Should().BeNull();
         }
 
+        [Fact]
+        public async Task ReorderRulesAsync_AllRules_ChangesPrioritiesAndMatchedRule()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+            await AddRulesAsync(rulesEngine, "A", "B", "C");
+            await rulesEngine.DeactivateRuleAsync((await SearchAllAsync(rulesEngine)).Single(r => r.Name == "B"));
+            var conditions = new Dictionary<string, object> { [ConditionName] = "PT" };
+            var matchBefore = await rulesEngine.MatchOneAsync(RulesetName, DateTime.Parse("2020-06-01Z"), conditions);
+
+            // Act
+            var result = await rulesEngine.ReorderRulesAsync(RulesetName, ["C", "B", "A"]);
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            (await GetPrioritiesAsync(rulesEngine)).Should().Equal(("C", 1), ("B", 2), ("A", 3));
+            var matchAfter = await rulesEngine.MatchOneAsync(RulesetName, DateTime.Parse("2020-06-01Z"), conditions);
+            new[] { matchBefore.Name, matchAfter.Name }.Should().BeEquivalentTo("A", "C");
+            matchAfter.Name.Should().NotBe(matchBefore.Name);
+        }
+
+        [Fact]
+        public async Task ReorderRulesAsync_WhileRulesAreAdded_KeepsPrioritiesUnique()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+            await AddRulesAsync(rulesEngine, "A", "B", "C");
+
+            // Act
+            await Task.WhenAll(Enumerable.Range(0, 40).Select(i => Task.Run(() => i % 2 == 0
+                ? rulesEngine.AddRuleAsync(CreateRule($"Rule {i}", ConditionName), RuleAddPriorityOption.AtSmallestNumber)
+                : rulesEngine.ReorderRulesAsync(RulesetName, ["C", "B", "A"]))));
+
+            // Assert
+            (await GetPrioritiesAsync(rulesEngine)).Select(r => r.Priority).Should().Equal(Enumerable.Range(1, 23));
+        }
+
+        [Fact]
+        public async Task ReorderRulesAsync_SomeRulesMissing_FailsAndChangesNothing()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+            await AddRulesAsync(rulesEngine, "A", "B", "C");
+
+            // Act
+            var result = await rulesEngine.ReorderRulesAsync(RulesetName, ["C", "A"]);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            (await GetPrioritiesAsync(rulesEngine)).Should().Equal(("A", 1), ("B", 2), ("C", 3));
+        }
+
+        [Fact]
+        public async Task ReorderRulesAsync_InvalidArguments_Throws()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+
+            // Act
+            var blankRuleset = () => rulesEngine.ReorderRulesAsync(" ", []);
+            var nullNames = () => rulesEngine.ReorderRulesAsync(RulesetName, null!);
+
+            // Assert
+            (await blankRuleset.Should().ThrowAsync<ArgumentNullException>()).Which.ParamName.Should().Be("ruleset");
+            (await nullNames.Should().ThrowAsync<ArgumentNullException>()).Which.ParamName.Should().Be("ruleNames");
+        }
+
+        [Fact]
+        public async Task CreateConditionAsync_NameAlreadyExists_FailsAndKeepsCondition()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+
+            // Act
+            var result = await rulesEngine.CreateConditionAsync(ConditionName, DataTypes.Integer);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Should().ContainSingle().Which.Code.Should().Be("R0031");
+            (await rulesEngine.GetConditionsAsync())[ConditionName].DataType.Should().Be(DataTypes.String);
+        }
+
+        [Fact]
+        public async Task AddRuleAsync_ConditionDoesNotExist_FailsAndAddsNothing()
+        {
+            // Arrange
+            var rulesEngine = await CreateRulesEngineAsync();
+
+            // Act
+            var result = await rulesEngine.AddRuleAsync(CreateRule("A", "Missing"), RuleAddPriorityOption.AtLargestNumber);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Should().ContainSingle().Which.Code.Should().Be("R0030");
+            (await SearchAllAsync(rulesEngine)).Should().BeEmpty();
+        }
+
+        private static async Task AddRulesAsync(IRulesEngine rulesEngine, params string[] names)
+        {
+            foreach (var name in names)
+            {
+                await rulesEngine.AddRuleAsync(CreateRule(name, ConditionName), RuleAddPriorityOption.AtLargestNumber);
+            }
+        }
+
         private static Rule CreateRule(string name, string conditionName) => Rule.Create(name)
             .InRuleset(RulesetName)
             .SetContent(name)

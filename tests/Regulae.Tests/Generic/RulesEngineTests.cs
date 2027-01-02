@@ -319,6 +319,23 @@ namespace Regulae.Tests.Generic
         }
 
         [Fact]
+        public async Task ReorderRulesAsync_CallsWrappedEngineAndReturnsResult()
+        {
+            // Arrange
+            var expected = Operation.Success();
+            string[] ruleNames = ["B", "A"];
+            var wrapped = new Mock<IRulesEngine>();
+            wrapped.Setup(w => w.ReorderRulesAsync(nameof(RulesetNames.Type1), ruleNames)).ReturnsAsync(expected);
+            var sut = new RulesEngine<RulesetNames, ConditionNames>(wrapped.Object);
+
+            // Act
+            var result = await sut.ReorderRulesAsync(RulesetNames.Type1, ruleNames);
+
+            // Assert
+            result.Should().BeSameAs(expected);
+        }
+
+        [Fact]
         public async Task CreateRulesetAsync_CallsWrappedEngine()
         {
             // Arrange

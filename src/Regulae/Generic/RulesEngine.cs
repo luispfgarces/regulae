@@ -122,6 +122,10 @@ namespace Regulae.Generic
         }
 
         /// <inheritdoc/>
+        public Task<OperationResult> ReorderRulesAsync(TRuleset ruleset, IReadOnlyList<string> ruleNames)
+            => this.wrappedRulesEngine.ReorderRulesAsync(GenericConversions.Convert(ruleset), ruleNames);
+
+        /// <inheritdoc/>
         public async Task<IReadOnlyCollection<Rule<TRuleset, TCondition>>> SearchAsync(SearchArgs<TRuleset, TCondition> searchArgs)
         {
             ArgumentNullException.ThrowIfNull(searchArgs);

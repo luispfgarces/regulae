@@ -8,6 +8,7 @@ namespace Regulae.Tests.Extensions
     using Regulae;
     using Regulae.Extensions;
     using Regulae.Generic;
+    using Regulae.Providers.InMemory;
     using Regulae.Source;
     using Regulae.Tests.TestStubs;
     using Xunit;
@@ -37,6 +38,9 @@ namespace Regulae.Tests.Extensions
             var rulesSource = Mock.Of<IRulesSource>();
             var createdConditions = new List<(string, DataTypes)>();
             Mock.Get(rulesSource)
+                .Setup(rs => rs.GetConditionsAsync(It.IsAny<GetConditionsArgs>()))
+                .ReturnsAsync(new Dictionary<string, Condition>());
+            Mock.Get(rulesSource)
                 .Setup(rs => rs.CreateConditionAsync(It.IsAny<CreateConditionArgs>()))
                 .Returns<CreateConditionArgs>(args =>
                 {
@@ -61,6 +65,20 @@ namespace Regulae.Tests.Extensions
                 (nameof(AnnotatedConditionNames.Condition1), DataTypes.String),
                 (nameof(AnnotatedConditionNames.Condition2), DataTypes.Integer),
             ]);
+        }
+
+        [Fact]
+        public void MakeGeneric_GivenAutoCreateConditionsOptionAndConditionsAlreadyCreated_DoesNotThrow()
+        {
+            // Arrange
+            var rulesEngine = RulesEngineBuilder.CreateRulesEngine().SetInMemoryDataSource().Build();
+            rulesEngine.MakeGeneric<RulesetNames, AnnotatedConditionNames>(opt => opt.AutoCreateConditions = true);
+
+            // Act
+            var act = () => rulesEngine.MakeGeneric<RulesetNames, AnnotatedConditionNames>(opt => opt.AutoCreateConditions = true);
+
+            // Assert
+            act.Should().NotThrow();
         }
 
         [Fact]

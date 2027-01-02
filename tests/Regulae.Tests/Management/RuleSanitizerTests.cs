@@ -35,7 +35,7 @@ namespace Regulae.Tests.Management
         }
 
         [Fact]
-        public async Task SanitizeAsync_Throws_WhenConditionNotFound()
+        public async Task SanitizeAsync_ConditionNotFound_AddsErrorR0030()
         {
             // Arrange
             var rulesSource = new Mock<IRulesSource>();
@@ -46,12 +46,13 @@ namespace Regulae.Tests.Management
             var rule = Rule.Create("r").InRuleset("rs").SetContent("c").Since(DateTime.UtcNow).ApplyWhen("missing", Operators.Equal, "val").Build().Rule;
 
             // Act
-            Func<Task> act = async () => await sanitizer.SanitizeAsync(rule);
+            var result = await sanitizer.SanitizeAsync(rule);
 
             // Assert
-            var exception = await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
-            exception.WithMessage("The given condition with name 'missing' does not exist. Please create the condition before using it to evaluate rules.*");
-            exception.Which.ParamName.Should().Be("conditions");
+            result.IsSuccess.Should().BeFalse();
+            var error = result.Errors.Should().ContainSingle().Subject;
+            error.Code.Should().Be("R0030");
+            error.Message.Should().Contain("'missing'");
         }
 
         [Fact]

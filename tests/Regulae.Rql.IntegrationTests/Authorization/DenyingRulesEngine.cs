@@ -44,6 +44,8 @@ namespace Regulae.Rql.IntegrationTests.Authorization
         public Task<Rule> MatchOneAsync(string ruleset, DateTime matchDateTime, IDictionary<string, object> conditions)
             => throw new UnauthorizedAccessException("denied by test");
 
+        public Task<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames) => this.inner.ReorderRulesAsync(ruleset, ruleNames);
+
         public Task<IReadOnlyCollection<Rule>> SearchAsync(SearchArgs<string, string> searchArgs)
             => throw new UnauthorizedAccessException("denied by test");
 

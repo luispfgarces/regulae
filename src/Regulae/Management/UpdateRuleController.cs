@@ -1,6 +1,7 @@
 namespace Regulae.Management
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using FluentValidation;
@@ -16,6 +17,53 @@ namespace Regulae.Management
         {
             this.rulesSource = rulesSource ?? throw new ArgumentNullException(nameof(rulesSource));
             this.validatorProvider = validatorProvider ?? throw new ArgumentNullException(nameof(validatorProvider));
+        }
+
+        public async ValueTask<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames)
+        {
+            var rulesets = await this.rulesSource.GetRulesetsAsync(new GetRulesetsArgs()).ConfigureAwait(false);
+            if (!rulesets.ContainsKey(ruleset))
+            {
+                return Operation.Failure(OperationError.Create(
+                    Constants.ErrorCodes.R0006,
+                    $"The ruleset '{ruleset}' does not exist."));
+            }
+
+            var rules = await this.rulesSource.GetRulesFilteredAsync(new GetRulesFilteredArgs { Ruleset = ruleset }).ConfigureAwait(false);
+            var missingRules = rules.ToDictionary(r => r.Name, StringComparer.Ordinal);
+            var rulesBatchBuilder = new RulesBatchBuilder(ruleset);
+            var errors = new List<OperationError>();
+            var hasChanges = false;
+
+            for (var i = 0; i < ruleNames.Count; i++)
+            {
+                if (!missingRules.Remove(ruleNames[i] ?? string.Empty, out var rule))
+                {
+                    errors.Add(CreateReorderError($"The rule '{ruleNames[i]}' is repeated or does not exist for ruleset '{ruleset}'."));
+                    continue;
+                }
+
+                if (rule.Priority != i + 1)
+                {
+                    rulesBatchBuilder.ChangePriority(rule.Name, i + 1);
+                    hasChanges = true;
+                }
+            }
+
+            errors.AddRange(missingRules.Keys.Select(name => CreateReorderError(
+                $"The rule '{name}' of ruleset '{ruleset}' is missing from the new order.")));
+
+            if (errors.Count > 0)
+            {
+                return Operation.Failure(errors);
+            }
+
+            if (hasChanges)
+            {
+                await this.rulesSource.SaveRulesAsync(new SaveRulesArgs { Batch = rulesBatchBuilder.Build() }).ConfigureAwait(false);
+            }
+
+            return Operation.Success();
         }
 
         public async ValueTask<OperationResult> UpdateRuleAsync(Rule rule)
@@ -59,5 +107,7 @@ namespace Regulae.Management
 
             return Operation.Success();
         }
+
+        private static OperationError CreateReorderError(string message) => OperationError.Create(Constants.ErrorCodes.R0029, message);
     }
 }

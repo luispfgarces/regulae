@@ -133,6 +133,26 @@ namespace Regulae
         Task<Rule> MatchOneAsync(string ruleset, DateTime matchDateTime, IDictionary<string, object> conditions);
 
         /// <summary>
+        /// Changes the priorities of all the rules of the given <paramref name="ruleset"/> to follow
+        /// the order of <paramref name="ruleNames"/>: the first rule gets priority 1, the second gets
+        /// priority 2, and so on.
+        /// </summary>
+        /// <param name="ruleset">The ruleset.</param>
+        /// <param name="ruleNames">
+        /// The names of all the rules of the ruleset, including inactive ones, in the new order.
+        /// </param>
+        /// <remarks>
+        /// All the priorities are saved together. Nothing is saved when the ruleset does not exist, or
+        /// when a rule name is missing, repeated or unknown.
+        /// </remarks>
+        /// <returns>
+        /// the operation result, containing success/failure indication and messages associated to
+        /// errors occurred during the operation.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">ruleset or ruleNames</exception>
+        Task<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames);
+
+        /// <summary>
         /// Searches for rules that match on supplied <paramref name="searchArgs"/>.
         /// </summary>
         /// <param name="searchArgs"></param>

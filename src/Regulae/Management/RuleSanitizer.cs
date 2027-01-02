@@ -54,8 +54,10 @@ namespace Regulae.Management
                 var valueCondition = (ValueConditionNode)conditionNode;
                 if (!conditions.TryGetValue(valueCondition.Condition, out var condition))
                 {
-                    throw new ArgumentOutOfRangeException(nameof(conditions), $"The given condition with name '{valueCondition.Condition}' does not exist. " +
-                        "Please create the condition before using it to evaluate rules.");
+                    errors.Add(OperationError.Create(
+                        Constants.ErrorCodes.R0030,
+                        $"The condition '{valueCondition.Condition}' does not exist. Please create the condition before using it on rules."));
+                    return;
                 }
 
                 if (valueCondition.RightOperand.DataType != condition.DataType)
