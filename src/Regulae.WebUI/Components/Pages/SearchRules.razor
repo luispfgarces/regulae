@@ -129,11 +129,15 @@
             </div>
             <br />
             <div class="row">
-                <div class="col-lg-8">
+                <div class="col-lg-4">
                     <h5 class="mb-3">Rules</h5>
                 </div>
-                <div class="col-lg-4" style="text-align:right">
+                <div class="col-lg-8" style="text-align:right">
                     <em><Badge Color="BadgeColor.Light">@priorityCriteria <Tooltip Title="@priorityCriteriaTooltip"><Icon Name="IconName.QuestionCircleFill" /></Tooltip></Badge></em>
+                    @if (this.creatableRulesets.Count > 0)
+                    {
+                        <Button Color="ButtonColor.Dark" Class="me-2" @onclick="OnCreateButtonClickAsync">Create rule</Button>
+                    }
                     @if (this.reorderableRulesets.Count > 0)
                     {
                         <Button Color="ButtonColor.Dark" Outline="true" Class="me-2" @onclick="OnReorderButtonClickAsync">Re-order</Button>
@@ -157,12 +161,14 @@
     </div>
 </div>
 
+<Modal @ref="createModal" Size="ModalSize.ExtraLarge" UseStaticBackdrop="true" CloseOnEscape="false" />
 <Modal @ref="exportModal" Size="ModalSize.ExtraLarge" />
 <Modal @ref="reorderModal" Size="ModalSize.Large" />
 <Modal @ref="updateModal" Size="ModalSize.Large" />
 <Toasts class="p-3" Messages="toastMessages" AutoHide="true" Delay="5000" Placement="ToastsPlacement.TopRight" />
 
 @code {
+    private readonly List<string> creatableRulesets = new List<string>();
     private readonly List<string> reorderableRulesets = new List<string>();
     private readonly List<ToastMessage> toastMessages = new List<ToastMessage>();
     private readonly HashSet<string> updatableRulesets = new HashSet<string>(StringComparer.Ordinal);
@@ -170,6 +176,7 @@
     private bool canExportShownRules;
     private bool canUseRql;
     private string commandInput;
+    private Modal createModal;
     private string exportFileName;
     private Modal exportModal;
     private Guid instanceId;
@@ -237,6 +244,11 @@
                 var readableRulesets = new List<Ruleset>();
                 foreach (var ruleset in rulesets.Values.OrderBy(r => r.Name))
                 {
+                    if (await CreateRuleForm.CanOpenAsync(this.instance, ruleset.Name))
+                    {
+                        this.creatableRulesets.Add(ruleset.Name);
+                    }
+
                     if (await ReorderRulesForm.CanOpenAsync(this.instance, ruleset.Name))
                     {
                         this.reorderableRulesets.Add(ruleset.Name);
@@ -456,6 +468,30 @@
 
         await this.Storage.SetAsync(WebUIConstants.SelectedRulesetsStorageKey, this.rulesetIds);
         this.StateHasChanged();
+        await this.rulesGrid.RefreshAsync();
+    }
+
+    private async Task OnCreateButtonClickAsync()
+    {
+        var selectedRulesets = this.rulesets.Where(r => this.rulesetIds.Contains(r.Id)).Select(r => r.Name).ToList();
+        var selectedRuleset = selectedRulesets.Count == 1 ? selectedRulesets[0] : null;
+        await this.createModal.ShowAsync<CreateRule>(
+            title: "Create rule",
+            parameters: new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "CloseButtonCallback", EventCallback.Factory.Create(this, async () => await this.createModal.HideAsync()) },
+                { "CreatedCallback", EventCallback.Factory.Create<string>(this, this.OnRuleCreatedAsync) },
+                { "FormId", Guid.NewGuid() },
+                { "InstanceId", this.instance.Id },
+                { "Rulesets", this.creatableRulesets },
+                { "SelectedRuleset", this.creatableRulesets.Contains(selectedRuleset) ? selectedRuleset : null },
+            });
+    }
+
+    private async Task OnRuleCreatedAsync(string message)
+    {
+        await this.createModal.HideAsync();
+        this.toastMessages.Add(new ToastMessage(ToastType.Success, message));
         await this.rulesGrid.RefreshAsync();
     }
 

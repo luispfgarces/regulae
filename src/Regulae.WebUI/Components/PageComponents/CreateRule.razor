@@ -1,0 +1,258 @@
+@attribute [ExcludeFromCodeCoverage]
+@rendermode InteractiveServer
+@inject WebUIAuthorizationContext AuthorizationContext
+
+@if (this.isLoading)
+{
+    <div class="d-flex justify-content-center">
+        <Spinner Type="SpinnerType.Border" />
+        <span class="ms-2">Loading... Please wait.</span>
+    </div>
+}
+else if (this.form is null)
+{
+    <Alert Color="AlertColor.Warning">You don't have permission to create rules.</Alert>
+    <div class="d-flex justify-content-end">
+        <Button Color="ButtonColor.Secondary" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+    </div>
+}
+else
+{
+    @* The Create button doesn't submit the form, so that Enter on a field never creates an unfinished rule. *@
+    <form @onsubmit:preventDefault="true" @onsubmit="() => { }">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="createRuleName" class="form-label">Name</label>
+                <input type="text" id="createRuleName" class="form-control" autocomplete="off" disabled="@(this.isBusy)" @bind="form.Name" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="createRuleRuleset" class="form-label">Ruleset</label>
+                <select id="createRuleRuleset" class="form-select" disabled="@(this.isBusy)" value="@(this.form.Ruleset ?? string.Empty)" @onchange="args => OnRulesetChangedAsync(args.Value?.ToString())">
+                    <option value="">Choose a ruleset</option>
+                    @foreach (var ruleset in this.Rulesets)
+                    {
+                        <option value="@(ruleset)">@(ruleset)</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="createRuleDateBegin" class="form-label">Date begin (UTC)</label>
+                <input type="datetime-local" step="1" id="createRuleDateBegin" class="form-control" disabled="@(this.isBusy)" @bind="form.DateBegin" @bind:format="yyyy-MM-ddTHH:mm:ss" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="createRuleDateEnd" class="form-label">Date end (UTC)</label>
+                <input type="datetime-local" step="1" id="createRuleDateEnd" class="form-control" disabled="@(this.form.HasNoDateEnd || this.isBusy)" @bind="form.DateEnd" @bind:format="yyyy-MM-ddTHH:mm:ss" />
+                <div class="form-check mt-1">
+                    <input type="checkbox" id="createRuleNoDateEnd" class="form-check-input" disabled="@(this.isBusy)" @bind="form.HasNoDateEnd" />
+                    <label for="createRuleNoDateEnd" class="form-check-label">No end date</label>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="createRulePlacement" class="form-label">Priority</label>
+                <div class="d-flex gap-2">
+                    <select id="createRulePlacement" class="form-select" disabled="@(this.isBusy)" @bind="form.Placement">
+                        <option value="@(RulePlacements.First)">First (number 1)</option>
+                        <option value="@(RulePlacements.Last)">Last (largest number)</option>
+                        @if (this.form.RuleNames.Count > 0)
+                        {
+                            <option value="@(RulePlacements.BeforeRule)">Before rule...</option>
+                        }
+                        <option value="@(RulePlacements.AtNumber)">At number...</option>
+                    </select>
+                    @if (this.form.Placement == RulePlacements.BeforeRule)
+                    {
+                        <select id="createRuleBeforeRule" class="form-select" aria-label="Rule to put it before" disabled="@(this.isBusy)" @bind="form.BeforeRuleName">
+                            @foreach (var ruleName in this.form.RuleNames)
+                            {
+                                <option value="@(ruleName)">@(ruleName)</option>
+                            }
+                        </select>
+                    }
+                    else if (this.form.Placement == RulePlacements.AtNumber)
+                    {
+                        <input type="number" id="createRulePriorityNumber" class="form-control" aria-label="Priority number" min="1" disabled="@(this.isBusy)" @bind="form.PriorityNumber" />
+                    }
+                </div>
+                <div class="form-text">@(this.priorityCriteria). The other rules move to make room.</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <span class="form-label d-block">Status</span>
+                <div class="form-check form-switch mt-2">
+                    <input type="checkbox" role="switch" id="createRuleActive" class="form-check-input" disabled="@(this.isBusy)" @bind="form.Active" />
+                    <label for="createRuleActive" class="form-check-label">@(this.form.Active ? "Active" : "Deactivated")</label>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label for="createRuleContentType" class="form-label">Content type</label>
+                <select id="createRuleContentType" class="form-select" disabled="@(this.isBusy)" @bind="form.ContentType">
+                    <option value="@(ContentTypes.Text)">Text</option>
+                    <option value="@(ContentTypes.Integer)">Integer</option>
+                    <option value="@(ContentTypes.Decimal)">Decimal</option>
+                    <option value="@(ContentTypes.Boolean)">True or false</option>
+                    <option value="@(ContentTypes.Json)">JSON</option>
+                </select>
+            </div>
+            <div class="col-md-8 mb-3">
+                <label for="createRuleContent" class="form-label">Content</label>
+                @switch (this.form.ContentType)
+                {
+                    case ContentTypes.Boolean:
+                        <select id="createRuleContent" class="form-select" disabled="@(this.isBusy)" @bind="form.Content">
+                            <option value="">Choose a value</option>
+                            <option value="true">True</option>
+                            <option value="false">False</option>
+                        </select>
+                        break;
+
+                    case ContentTypes.Integer:
+                    case ContentTypes.Decimal:
+                        <input type="text" id="createRuleContent" class="form-control" autocomplete="off" disabled="@(this.isBusy)" @bind="form.Content" />
+                        break;
+
+                    default:
+                        <textarea id="createRuleContent" class="form-control @(this.form.ContentType == ContentTypes.Json ? "font-monospace" : string.Empty)" rows="4" spellcheck="false" disabled="@(this.isBusy)" @bind="form.Content"></textarea>
+                        break;
+                }
+                @if (this.form.ContentType == ContentTypes.Json)
+                {
+                    <div class="form-text">
+                        @(this.form.ContentClass is null
+                            ? "Saved as a dynamic object, because the class of the content is not known."
+                            : $"Saved as {this.form.ContentClass.Name}, like the other rules of the ruleset.")
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="mb-3">
+            <span class="form-label d-block">Conditions</span>
+            <div class="border rounded p-2">
+                <ConditionGroupEditor Disabled="@(this.isBusy)" AvailableConditions="@(this.form.AvailableConditions)" CreateCondition="@(this.form.CanCreateConditions ? this.form.CreateConditionAsync : null)" Group="@(this.form.Conditions)" ChangedCallback="EventCallback.Factory.Create(this, this.StateHasChanged)" />
+            </div>
+        </div>
+
+        @if (this.form.Errors.Count > 0)
+        {
+            <Alert Color="AlertColor.Danger">
+                @foreach (var error in this.form.Errors)
+                {
+                    <div>@(error)</div>
+                }
+            </Alert>
+        }
+
+        <hr />
+
+        <div class="d-flex justify-content-end">
+            <Button Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.isBusy)" @onclick="OnCreateAsync">Create</Button>
+            <Button Color="ButtonColor.Secondary" Disabled="@(this.isBusy)" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+        </div>
+    </form>
+}
+
+@code {
+    private Guid? currentFormId;
+    private CreateRuleForm form;
+    private bool isBusy;
+    private bool isLoading = true;
+    private string priorityCriteria;
+
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// Called with a message that says which rule was created.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> CreatedCallback { get; set; }
+
+    /// <summary>
+    /// Identifies each time the modal is opened, because the modal reuses this component and it must start over.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Guid FormId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InstanceId { get; set; }
+
+    /// <summary>
+    /// The rulesets where the user can create rules.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Rulesets { get; set; }
+
+    /// <summary>
+    /// The ruleset chosen at first, if any.
+    /// </summary>
+    [Parameter]
+    public string SelectedRuleset { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (this.FormId == this.currentFormId)
+        {
+            return;
+        }
+
+        var formId = this.FormId;
+        this.currentFormId = formId;
+        this.form = null;
+        this.isBusy = false;
+        this.isLoading = true;
+
+        var instance = this.Rulesets.Count == 0 ? null : await this.AuthorizationContext.GetInstanceAsync(this.InstanceId);
+        var loadedForm = instance is null ? null : await CreateRuleForm.LoadAsync(instance);
+        if (loadedForm is not null && this.SelectedRuleset is not null)
+        {
+            await loadedForm.SelectRulesetAsync(this.SelectedRuleset);
+        }
+
+        if (formId != this.currentFormId)
+        {
+            return;
+        }
+
+        this.priorityCriteria = instance?.RulesEngine.Options.PriorityCriteria == PriorityCriterias.PrioritizeLargestNumber
+            ? WebUIConstants.OptionPriorityCriteriaLargestNumberRuleWinsName
+            : WebUIConstants.OptionPriorityCriteriaSmallestNumberRuleWinsName;
+        this.form = loadedForm;
+        this.isLoading = false;
+    }
+
+    private Task OnCreateAsync() => this.RunAsync(async submittedForm =>
+    {
+        if (await submittedForm.SaveAsync())
+        {
+            await this.CreatedCallback.InvokeAsync($"Rule '{submittedForm.Name}' was created in ruleset '{submittedForm.Ruleset}'.");
+        }
+    });
+
+    private Task OnRulesetChangedAsync(string ruleset) => this.RunAsync(changedForm => changedForm.SelectRulesetAsync(ruleset));
+
+    private async Task RunAsync(Func<CreateRuleForm, Task> action)
+    {
+        if (this.isBusy)
+        {
+            return;
+        }
+
+        var usedForm = this.form;
+        this.isBusy = true;
+        try
+        {
+            await action(usedForm);
+        }
+        finally
+        {
+            if (ReferenceEquals(usedForm, this.form))
+            {
+                this.isBusy = false;
+            }
+        }
+    }
+}

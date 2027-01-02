@@ -151,11 +151,13 @@ Actions:
 | `Rules.Export` | Ruleset | Exporting rules. Exporting whole rulesets from the rulesets page also needs `Rules.Read`. See [Export rules](web-ui-export-rules.md). |
 | `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
 | `Rulesets.Create` | Instance | Creating rulesets. Needs `AllowChanges`. |
+| `Conditions.Create` | Instance | Creating condition names, while creating a rule. Needs `Rules.Create` on a ruleset and `AllowChanges`. |
+| `Rules.Create` | Ruleset | Creating rules. Needs `Rulesets.List` and `AllowChanges`. With `Rules.Read` too, the user can place the rule before another one, and JSON content is saved with the same class as the other rules. |
 | `Rules.Update` | Ruleset | Changing the priority and date end of rules, and re-ordering all the rules of a ruleset. Needs `Rules.Read` and `AllowChanges`. |
 | `Rules.Activate` | Ruleset | Activating and deactivating rules. Needs `Rules.Read` and `AllowChanges`. |
 | `*` | Both | Every action. Actions that change something still need `AllowChanges`. |
 
-`Conditions.Create`, `Instance.Admin`, `Rules.Create` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
+`Instance.Admin` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
 
 To stop users from creating rulesets while they can make other changes, don't grant them `Rulesets.Create` or `*`. Do this when your application uses a generic rules engine with an enum for the rulesets: it can't read a ruleset whose name is not in the enum. The same applies to `Conditions.Create` and the enum for the conditions.
 
@@ -271,9 +273,15 @@ The Web UI allows you to:
 - View all registered rules engine instances.
 - Inspect the rules of each ruleset.
 - Match rules using a form.
+- Create rules, with their conditions and content, when [changes are allowed](#3-allow-changes-optional).
 - Update the priority, date end and status of rules, when [changes are allowed](#3-allow-changes-optional).
 - Re-order the rules of a ruleset, by dragging them or typing their positions, when [changes are allowed](#3-allow-changes-optional).
 - Create rulesets, when [changes are allowed](#3-allow-changes-optional).
 - Use the RQL (Regulae Query Language) terminal to interact with the rules engine.
+
+When you create a rule, its dates are in UTC and its content can be text, a number, true or false, or JSON. JSON content is saved with the class that the other rules of the ruleset use. If the Web UI doesn't know the class, it saves an `ExpandoObject`. Dates inside JSON are then saved as text.
+
+!!! note
+    With the MongoDB provider, rule names must be unique across all the rulesets, JSON content that is a list can't be saved, and JSON content with nested objects or lists can't be read as a class yet.
 
 When permissions are configured, users only see the instances, rulesets and features they are allowed to use.

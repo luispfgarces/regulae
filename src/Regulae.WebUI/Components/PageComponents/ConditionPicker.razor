@@ -1,0 +1,129 @@
+@attribute [ExcludeFromCodeCoverage]
+
+<div class="position-relative">
+    <input type="text"
+        class="form-control form-control-sm"
+        role="combobox"
+        aria-label="Condition"
+        aria-expanded="@(this.isOpen ? "true" : "false")"
+        autocomplete="off"
+        placeholder="Choose a condition"
+        disabled="@(this.Disabled)"
+        value="@(this.isOpen ? this.filter : this.Selected?.Name)"
+        @onfocus="Open"
+        @onclick="Open"
+        @onblur="CloseAsync"
+        @oninput="OnInput"
+        @onkeydown="OnKeyDownAsync" />
+    @if (this.isOpen)
+    {
+        <div class="list-group position-absolute w-100 shadow overflow-auto" role="listbox" style="max-height: 14rem; min-width: 14rem; z-index: 1080;">
+            @for (var i = 0; i < this.matches.Length; i++)
+            {
+                var option = this.matches[i];
+                @* mousedown happens before the box loses focus, which closes the list. *@
+                <button type="button"
+                    tabindex="-1"
+                    role="option"
+                    aria-selected="@(option.Name == this.Selected?.Name ? "true" : "false")"
+                    class="list-group-item list-group-item-action py-1 d-flex justify-content-between @(i == this.highlighted ? "active" : string.Empty)"
+                    @onmousedown="() => SelectAsync(option)"
+                    @onmousedown:preventDefault="true">
+                    <span>@(option.Name)</span>
+                    <small class="ms-2 opacity-75">@(option.DataType)</small>
+                </button>
+            }
+            @if (this.matches.Length == 0)
+            {
+                <span class="list-group-item py-1 text-secondary">No conditions found.</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string filter;
+    private int highlighted;
+    private bool isOpen;
+    private ConditionOption[] matches = Array.Empty<ConditionOption>();
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ConditionOption> Conditions { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public ConditionOption Selected { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback<ConditionOption> SelectedCallback { get; set; }
+
+    private void Open()
+    {
+        if (this.isOpen)
+        {
+            return;
+        }
+
+        this.filter = string.Empty;
+        this.isOpen = true;
+        this.Filter();
+    }
+
+    private async Task CloseAsync()
+    {
+        // Accepts a name that was typed in full.
+        var typed = this.isOpen ? this.Conditions.FirstOrDefault(c => string.Equals(c.Name, this.filter?.Trim(), StringComparison.Ordinal)) : null;
+        this.isOpen = false;
+        if (typed is not null)
+        {
+            await this.SelectedCallback.InvokeAsync(typed);
+        }
+    }
+
+    private void Filter()
+    {
+        this.matches = this.Conditions.Where(c => c.Name.Contains(this.filter.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        this.highlighted = Math.Max(0, Array.FindIndex(this.matches, c => c.Name == this.Selected?.Name));
+    }
+
+    private void OnInput(ChangeEventArgs args)
+    {
+        this.isOpen = true;
+        this.filter = args.Value?.ToString() ?? string.Empty;
+        this.Filter();
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "ArrowDown" when !this.isOpen:
+                this.Open();
+                break;
+
+            case "ArrowDown":
+                this.highlighted = Math.Min(this.highlighted + 1, this.matches.Length - 1);
+                break;
+
+            case "ArrowUp":
+                this.highlighted = Math.Max(this.highlighted - 1, 0);
+                break;
+
+            case "Enter" when this.isOpen && this.highlighted >= 0 && this.highlighted < this.matches.Length:
+                await this.SelectAsync(this.matches[this.highlighted]);
+                break;
+
+            case "Escape":
+                this.isOpen = false;
+                break;
+        }
+    }
+
+    private Task SelectAsync(ConditionOption option)
+    {
+        this.isOpen = false;
+        return this.SelectedCallback.InvokeAsync(option);
+    }
+}
