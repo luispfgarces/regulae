@@ -5,7 +5,9 @@
 @using Regulae.WebUI.ViewModels
 
 <div class="table-responsive">
+    @* The key creates the grid again when the update column appears, as columns can only be added at the end. *@
     <Grid TItem="RuleViewModel"
+          @key="this.ShowUpdateColumn"
           DataProvider="LoadRulesAsync"
           AllowPaging="true"
           AllowSorting="true"
@@ -18,6 +20,18 @@
           @ref="rulesGrid"
           AllowDetailView="true">
         <GridColumns>
+            @if (this.ShowUpdateColumn)
+            {
+                <GridColumn TItem="RuleViewModel" HeaderText="Update" PropertyName="Id" Filterable="false" Sortable="false">
+                    @if (this.CanUpdateRule(context))
+                    {
+                        <Button Color="ButtonColor.Secondary" Size="ButtonSize.Small" aria-label="@($"Update rule {context.Name}")" @onclick="() => this.UpdateButtonCallback.InvokeAsync(context)">
+                            <Icon Name="IconName.PencilFill" />
+                            <span>Update</span>
+                        </Button>
+                    }
+                </GridColumn>
+            }
             <GridColumn TItem="RuleViewModel" HeaderText="Priority" PropertyName="Priority" SortKeySelector="item => item.Priority">
                 @(context.Priority)
             </GridColumn>
@@ -46,18 +60,6 @@
                     <Badge Color="BadgeColor.Secondary" IndicatorType="BadgeIndicatorType.RoundedPill" Class="p-2">Deactivated</Badge>
                 }
             </GridColumn>
-            @if (this.ShowUpdateColumn)
-            {
-                <GridColumn TItem="RuleViewModel" HeaderText="Update" PropertyName="Id" Filterable="false" Sortable="false">
-                    @if (this.CanUpdateRule(context))
-                    {
-                        <Button Color="ButtonColor.Secondary" Size="ButtonSize.Small" aria-label="@($"Update rule {context.Name}")" @onclick="() => this.UpdateButtonCallback.InvokeAsync(context)">
-                            <Icon Name="IconName.PencilFill" />
-                            <span>Update</span>
-                        </Button>
-                    }
-                </GridColumn>
-            }
         </GridColumns>
         <GridDetailView TItem="RuleViewModel">
             <Tabs EnableFadeEffect="true">
