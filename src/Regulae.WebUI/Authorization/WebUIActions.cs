@@ -55,7 +55,7 @@ namespace Regulae.WebUI.Authorization
         RqlUse = 1 << 7,
 
         /// <summary>
-        /// Ruleset scope, reserved for future use. Adding rules. Configured as <c>Rules.Create</c>.
+        /// Ruleset scope. Creating rules. Configured as <c>Rules.Create</c>.
         /// </summary>
         RulesCreate = 1 << 8,
 
@@ -80,7 +80,7 @@ namespace Regulae.WebUI.Authorization
         RulesetsCreate = 1 << 12,
 
         /// <summary>
-        /// Instance scope, reserved for future use. Creating conditions. Configured as <c>Conditions.Create</c>.
+        /// Instance scope. Creating conditions, while creating a rule. Configured as <c>Conditions.Create</c>.
         /// </summary>
         ConditionsCreate = 1 << 13,
 

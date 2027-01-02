@@ -1,0 +1,191 @@
+@attribute [ExcludeFromCodeCoverage]
+@using System.Text.RegularExpressions
+
+<div class="@(this.RemoveCallback.HasDelegate ? "border rounded p-2 mb-2 bg-body-tertiary" : string.Empty)">
+    @if (this.Group.Children.Count == 0 && !this.RemoveCallback.HasDelegate)
+    {
+        <p class="text-secondary mb-2">No conditions. The rule always applies between its dates.</p>
+    }
+    else if (this.Group.Children.Count > 1 || this.RemoveCallback.HasDelegate)
+    {
+        <div class="d-flex align-items-center mb-2">
+            <select class="form-select form-select-sm w-auto" aria-label="How to combine the conditions" disabled="@(this.IsDisabled)" @bind="Group.LogicalOperator">
+                <option value="@(LogicalOperators.And)">All must be true (And)</option>
+                <option value="@(LogicalOperators.Or)">At least one must be true (Or)</option>
+                <option value="@(LogicalOperators.Xor)">Exclusive or (Xor)</option>
+            </select>
+            @if (this.RemoveCallback.HasDelegate)
+            {
+                <button type="button" class="btn-close ms-auto" aria-label="Remove group" title="Remove group" disabled="@(this.IsDisabled)" @onclick="() => this.RemoveCallback.InvokeAsync()"></button>
+            }
+        </div>
+    }
+
+    @foreach (var child in this.Group.Children)
+    {
+        @if (child is ConditionGroupForm childGroup)
+        {
+            <div class="ms-3" @key="childGroup">
+                <ConditionGroupEditor Disabled="@(this.IsDisabled)" AvailableConditions="@(this.AvailableConditions)" ChangedCallback="@(this.ChangedCallback)" CreateCondition="@(this.CreateCondition)" Group="childGroup" RemoveCallback="EventCallback.Factory.Create(this, () => this.Group.Remove(childGroup))" />
+            </div>
+        }
+        else if (child is ConditionValueForm value)
+        {
+            <div class="row g-2 mb-2 align-items-start" @key="value">
+                <div class="col-md-4">
+                    <ConditionPicker Conditions="@(this.AvailableConditions)" Disabled="@(this.IsDisabled)" Selected="@(value.Condition)" SelectedCallback="EventCallback.Factory.Create<ConditionOption>(this, value.SelectCondition)" />
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm" aria-label="Operator" disabled="@(this.IsDisabled || value.Condition is null)" @bind="value.Operator">
+                        @foreach (var allowedOperator in value.AllowedOperators)
+                        {
+                            <option value="@(allowedOperator)">@(GetDisplayName(allowedOperator))</option>
+                        }
+                    </select>
+                </div>
+                <div class="col">
+                    @if (value.IsList)
+                    {
+                        <textarea class="form-control form-control-sm" rows="3" aria-label="Values, one per line" placeholder="One value per line" disabled="@(this.IsDisabled)" @bind="value.Value"></textarea>
+                    }
+                    else if (value.Condition?.DataType == DataTypes.Boolean)
+                    {
+                        <select class="form-select form-select-sm" aria-label="Value" disabled="@(this.IsDisabled)" @bind="value.Value">
+                            <option value="true">True</option>
+                            <option value="false">False</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <input type="text" class="form-control form-control-sm" aria-label="Value" inputmode="@(GetInputMode(value.Condition))" placeholder="Value" disabled="@(this.IsDisabled || value.Condition is null)" @bind="value.Value" />
+                    }
+                </div>
+                <div class="col-auto pt-1">
+                    <button type="button" class="btn-close" aria-label="Remove condition" title="Remove condition" disabled="@(this.IsDisabled)" @onclick="() => this.Group.Remove(value)"></button>
+                </div>
+            </div>
+        }
+    }
+
+    <div class="d-flex flex-wrap gap-2">
+        <Button Color="ButtonColor.Secondary" Outline="true" Size="ButtonSize.Small" Disabled="@(this.IsDisabled)" @onclick="() => this.Group.AddValue()">+ Condition</Button>
+        <Button Color="ButtonColor.Secondary" Outline="true" Size="ButtonSize.Small" Disabled="@(this.IsDisabled)" @onclick="AddGroup">+ Group</Button>
+        @if (this.CreateCondition is not null && !this.isNamingCondition)
+        {
+            <Button Color="ButtonColor.Link" Size="ButtonSize.Small" Disabled="@(this.IsDisabled)" @onclick="StartNamingCondition">+ New condition name</Button>
+        }
+    </div>
+
+    @if (this.isNamingCondition)
+    {
+        <div class="border rounded p-2 mt-2 bg-body">
+            <div class="row g-2 align-items-center">
+                <div class="col">
+                    <input type="text" class="form-control form-control-sm" aria-label="New condition name" placeholder="New condition name" disabled="@(this.IsDisabled)" @bind="newConditionName" />
+                </div>
+                <div class="col-auto">
+                    <select class="form-select form-select-sm" aria-label="New condition data type" disabled="@(this.IsDisabled)" @bind="newConditionDataType">
+                        @foreach (var dataType in new[] { DataTypes.String, DataTypes.Integer, DataTypes.Decimal, DataTypes.Boolean })
+                        {
+                            <option value="@(dataType)">@(dataType)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <Button Color="ButtonColor.Primary" Size="ButtonSize.Small" Disabled="@(this.IsDisabled)" @onclick="CreateConditionAsync">Add name</Button>
+                    <Button Color="ButtonColor.Secondary" Size="ButtonSize.Small" Disabled="@(this.IsDisabled)" @onclick="() => this.isNamingCondition = false">Cancel</Button>
+                </div>
+            </div>
+            <div class="form-text">The name is created right away for every ruleset, even if you don't create the rule. It can't be removed here.</div>
+            @if (this.newConditionError is not null)
+            {
+                <div class="text-danger small" role="alert">@(this.newConditionError)</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool isCreatingCondition;
+    private bool isNamingCondition;
+    private DataTypes newConditionDataType = DataTypes.String;
+    private string newConditionError;
+    private string newConditionName;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ConditionOption> AvailableConditions { get; set; }
+
+    /// <summary>
+    /// Called when a condition was created, so that every group lists it.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback ChangedCallback { get; set; }
+
+    /// <summary>
+    /// Creates a condition and adds it to the group, returning the error message if any. It is null when the user can't create conditions.
+    /// </summary>
+    [Parameter]
+    public Func<ConditionGroupForm, string, DataTypes, Task<string>> CreateCondition { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter, EditorRequired]
+    public ConditionGroupForm Group { get; set; }
+
+    /// <summary>
+    /// Removes this group. The outer group doesn't have it.
+    /// </summary>
+    [Parameter]
+    public EventCallback RemoveCallback { get; set; }
+
+    private bool IsDisabled => this.Disabled || this.isCreatingCondition;
+
+    private static string GetDisplayName(Operators value)
+    {
+        var words = Regex.Replace(value.ToString(), "(?<=[a-z])(?=[A-Z])", " ").ToLowerInvariant();
+        return string.Concat(char.ToUpperInvariant(words[0]).ToString(), words.AsSpan(1));
+    }
+
+    private static string GetInputMode(ConditionOption condition) => condition?.DataType switch
+    {
+        DataTypes.Integer => "numeric",
+        DataTypes.Decimal => "decimal",
+        _ => "text",
+    };
+
+    private void AddGroup()
+    {
+        // A group needs at least two conditions.
+        var group = this.Group.AddGroup();
+        group.AddValue();
+        group.AddValue();
+    }
+
+    private async Task CreateConditionAsync()
+    {
+        this.isCreatingCondition = true;
+        try
+        {
+            this.newConditionError = await this.CreateCondition(this.Group, this.newConditionName, this.newConditionDataType);
+        }
+        finally
+        {
+            this.isCreatingCondition = false;
+        }
+
+        if (this.newConditionError is null)
+        {
+            this.isNamingCondition = false;
+            await this.ChangedCallback.InvokeAsync();
+        }
+    }
+
+    private void StartNamingCondition()
+    {
+        this.newConditionDataType = DataTypes.String;
+        this.newConditionError = null;
+        this.newConditionName = null;
+        this.isNamingCondition = true;
+    }
+}
