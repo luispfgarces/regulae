@@ -151,7 +151,7 @@ Actions:
 | `Rules.Export` | Ruleset | Exporting rules. Exporting whole rulesets from the rulesets page also needs `Rules.Read`. See [Export rules](web-ui-export-rules.md). |
 | `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
 | `Rulesets.Create` | Instance | Creating rulesets. Needs `AllowChanges`. |
-| `Rules.Update` | Ruleset | Changing the priority and date end of rules. Needs `Rules.Read` and `AllowChanges`. |
+| `Rules.Update` | Ruleset | Changing the priority and date end of rules, and re-ordering all the rules of a ruleset. Needs `Rules.Read` and `AllowChanges`. |
 | `Rules.Activate` | Ruleset | Activating and deactivating rules. Needs `Rules.Read` and `AllowChanges`. |
 | `*` | Both | Every action. Actions that change something still need `AllowChanges`. |
 
@@ -272,6 +272,7 @@ The Web UI allows you to:
 - Inspect the rules of each ruleset.
 - Match rules using a form.
 - Update the priority, date end and status of rules, when [changes are allowed](#3-allow-changes-optional).
+- Re-order the rules of a ruleset, by dragging them or typing their positions, when [changes are allowed](#3-allow-changes-optional).
 - Create rulesets, when [changes are allowed](#3-allow-changes-optional).
 - Use the RQL (Regulae Query Language) terminal to interact with the rules engine.
 
