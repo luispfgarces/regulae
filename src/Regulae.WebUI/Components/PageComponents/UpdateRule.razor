@@ -1,0 +1,219 @@
+@attribute [ExcludeFromCodeCoverage]
+@rendermode InteractiveServer
+@using System.Globalization
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@inject WebUIAuthorizationContext AuthorizationContext
+
+@if (this.isLoading)
+{
+    <div class="d-flex justify-content-center">
+        <Spinner Type="SpinnerType.Border" />
+        <span class="ms-2">Loading... Please wait.</span>
+    </div>
+}
+else if (this.form is null)
+{
+    <Alert Color="AlertColor.Warning">This rule can't be updated. It no longer exists, or you don't have permission to change it.</Alert>
+    <div class="d-flex justify-content-end">
+        <Button Color="ButtonColor.Secondary" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+    </div>
+}
+else
+{
+    <form @onsubmit="OnSubmitAsync">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="updateRuleName" class="form-label">Name</label>
+                <input type="text" id="updateRuleName" class="form-control" disabled value="@(this.form.Rule.Name)" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="updateRuleRuleset" class="form-label">Ruleset</label>
+                <input type="text" id="updateRuleRuleset" class="form-control" disabled value="@(this.form.Rule.Ruleset)" />
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="updateRuleDateBegin" class="form-label">Date begin (UTC)</label>
+                <input type="datetime-local" step="1" id="updateRuleDateBegin" class="form-control" disabled value="@(this.FormatDateBegin())" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="updateRuleDateEnd" class="form-label">Date end (UTC)</label>
+                <input type="datetime-local" step="1" id="updateRuleDateEnd" class="form-control" disabled="@(!this.form.CanUpdate || this.form.HasNoDateEnd || this.isSaving)" @bind="form.DateEnd" @bind:format="yyyy-MM-ddTHH:mm:ss" />
+                <div class="form-check mt-1">
+                    <input type="checkbox" id="updateRuleNoDateEnd" class="form-check-input" disabled="@(!this.form.CanUpdate || this.isSaving)" @bind="form.HasNoDateEnd" />
+                    <label for="updateRuleNoDateEnd" class="form-check-label">No end date</label>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="updateRulePriority" class="form-label">Priority</label>
+                <input type="number" id="updateRulePriority" class="form-control" min="1" max="@(this.form.LargestPriority)" disabled="@(!this.form.CanUpdate || this.isSaving)" @bind="form.Priority" />
+                <div class="form-text">1 to @(this.form.LargestPriority). @(this.priorityCriteria). The other rules move to make room.</div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <span class="form-label d-block">Status</span>
+                <div class="form-check form-switch mt-2">
+                    <input type="checkbox" role="switch" id="updateRuleActive" class="form-check-input" disabled="@(!this.form.CanActivate || this.isSaving)" @bind="form.Active" />
+                    <label for="updateRuleActive" class="form-check-label">@(this.form.Active ? "Active" : "Deactivated")</label>
+                </div>
+            </div>
+        </div>
+        <div class="mb-3">
+            <span class="form-label d-block">Content</span>
+            <pre class="border rounded bg-body-tertiary p-2 mb-0 overflow-auto" style="max-height: 20vh;">@(this.content)</pre>
+        </div>
+        <div class="mb-3">
+            <span class="form-label d-block">Conditions</span>
+            @if (this.conditionNodes.Length == 0)
+            {
+                <span class="text-secondary">No conditions. The rule always applies between its dates.</span>
+            }
+            else
+            {
+                <div class="overflow-auto" style="max-height: 30vh;">
+                    <div class="mx-2">
+                        <RuleConditionHierarchicalAccordion ConditionNodes="@(this.conditionNodes)" />
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (this.form.Errors.Count > 0)
+        {
+            <Alert Color="AlertColor.Danger">
+                @foreach (var error in this.form.Errors)
+                {
+                    <div>@(error)</div>
+                }
+            </Alert>
+        }
+
+        <hr />
+
+        <div class="d-flex justify-content-end align-items-center">
+            <span class="text-secondary small me-auto">To change anything else, end this rule and create a new one.</span>
+            <Button Type="ButtonType.Submit" Color="ButtonColor.Primary" Class="me-2" Disabled="@(this.isSaving)">Save</Button>
+            <Button Color="ButtonColor.Secondary" Disabled="@(this.isSaving)" @onclick="() => this.CloseButtonCallback.InvokeAsync()">Close</Button>
+        </div>
+    </form>
+}
+
+@code {
+    private static readonly JsonSerializerOptions jsonSerializerOptions = new JsonSerializerOptions
+    {
+        Converters = { new JsonStringEnumConverter() },
+        IncludeFields = true,
+        WriteIndented = true,
+    };
+
+    private ConditionNodeViewModel[] conditionNodes = Array.Empty<ConditionNodeViewModel>();
+    private string content;
+    private Guid? currentFormId;
+    private UpdateRuleForm form;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string priorityCriteria;
+
+    [Parameter, EditorRequired]
+    public EventCallback CloseButtonCallback { get; set; }
+
+    /// <summary>
+    /// Identifies each time the modal is opened, because the modal reuses this component and it must start over.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public Guid FormId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid InstanceId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string RuleName { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Ruleset { get; set; }
+
+    /// <summary>
+    /// Called with the name of the updated rule.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> UpdatedCallback { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (this.FormId == this.currentFormId)
+        {
+            return;
+        }
+
+        var formId = this.FormId;
+        this.currentFormId = formId;
+        this.form = null;
+        this.isLoading = true;
+        this.isSaving = false;
+
+        var instance = await this.AuthorizationContext.GetInstanceAsync(this.InstanceId);
+        var loadedForm = instance is null ? null : await UpdateRuleForm.LoadAsync(instance, this.Ruleset, this.RuleName);
+        if (formId != this.currentFormId)
+        {
+            return;
+        }
+
+        if (loadedForm is not null)
+        {
+            var rule = loadedForm.Rule.ToViewModel();
+            this.conditionNodes = rule.RootCondition is null ? Array.Empty<ConditionNodeViewModel>() : new[] { rule.RootCondition };
+            this.content = this.SerializeContent(rule.Content);
+            this.priorityCriteria = instance.RulesEngine.Options.PriorityCriteria == PriorityCriterias.PrioritizeLargestNumber
+                ? WebUIConstants.OptionPriorityCriteriaLargestNumberRuleWinsName
+                : WebUIConstants.OptionPriorityCriteriaSmallestNumberRuleWinsName;
+        }
+
+        this.form = loadedForm;
+        this.isLoading = false;
+    }
+
+    private string FormatDateBegin()
+    {
+        var dateBegin = this.form.Rule.DateBegin;
+        return (dateBegin.Kind == DateTimeKind.Local ? dateBegin.ToUniversalTime() : dateBegin).ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+    }
+
+    private async Task OnSubmitAsync()
+    {
+        if (this.isSaving)
+        {
+            return;
+        }
+
+        var submittedForm = this.form;
+        this.isSaving = true;
+        try
+        {
+            if (await submittedForm.SaveAsync())
+            {
+                await this.UpdatedCallback.InvokeAsync(submittedForm.Rule.Name);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(submittedForm, this.form))
+            {
+                this.isSaving = false;
+            }
+        }
+    }
+
+    private string SerializeContent(object value)
+    {
+        try
+        {
+            return JsonSerializer.Serialize(value, jsonSerializerOptions);
+        }
+        catch (Exception)
+        {
+            return "This content can't be shown as JSON.";
+        }
+    }
+}

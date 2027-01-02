@@ -56,7 +56,7 @@ The `UseRegulaeWebUI` method allows you to configure the Web UI options, such as
 
 ### 3. Allow changes (optional)
 
-The Web UI is read-only by default. To let users make changes, such as creating rulesets, set `AllowChanges`:
+The Web UI is read-only by default. To let users make changes, such as updating rules, set `AllowChanges`:
 
 ```csharp
 app.UseRegulaeWebUI(opt =>
@@ -151,9 +151,11 @@ Actions:
 | `Rules.Export` | Ruleset | Exporting rules. Exporting whole rulesets from the rulesets page also needs `Rules.Read`. See [Export rules](web-ui-export-rules.md). |
 | `Rules.ReadOnly` | Both | Shortcut for `Instance.View`, `Rulesets.List`, `Rules.Read`, `Rules.Search`, `Rules.Match` and `Rql.Use`. |
 | `Rulesets.Create` | Instance | Creating rulesets. Needs `AllowChanges`. |
+| `Rules.Update` | Ruleset | Changing the priority and date end of rules. Needs `Rules.Read` and `AllowChanges`. |
+| `Rules.Activate` | Ruleset | Activating and deactivating rules. Needs `Rules.Read` and `AllowChanges`. |
 | `*` | Both | Every action. Actions that change something still need `AllowChanges`. |
 
-`Conditions.Create`, `Instance.Admin`, `Rules.Create`, `Rules.Update`, `Rules.Activate` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
+`Conditions.Create`, `Instance.Admin`, `Rules.Create` and `Rules.Import` are reserved for features the Web UI doesn't have yet. You can already grant them.
 
 To stop users from creating rulesets while they can make other changes, don't grant them `Rulesets.Create` or `*`. Do this when your application uses a generic rules engine with an enum for the rulesets: it can't read a ruleset whose name is not in the enum. The same applies to `Conditions.Create` and the enum for the conditions.
 
@@ -269,6 +271,7 @@ The Web UI allows you to:
 - View all registered rules engine instances.
 - Inspect the rules of each ruleset.
 - Match rules using a form.
+- Update the priority, date end and status of rules, when [changes are allowed](#3-allow-changes-optional).
 - Create rulesets, when [changes are allowed](#3-allow-changes-optional).
 - Use the RQL (Regulae Query Language) terminal to interact with the rules engine.
 

@@ -60,12 +60,12 @@ namespace Regulae.WebUI.Authorization
         RulesCreate = 1 << 8,
 
         /// <summary>
-        /// Ruleset scope, reserved for future use. Editing rules. Configured as <c>Rules.Update</c>.
+        /// Ruleset scope. Changing the priority and date end of rules, when the Web UI allows changes. Reading the rules is also needed. Configured as <c>Rules.Update</c>.
         /// </summary>
         RulesUpdate = 1 << 9,
 
         /// <summary>
-        /// Ruleset scope, reserved for future use. Activating and deactivating rules. Configured as <c>Rules.Activate</c>.
+        /// Ruleset scope. Activating and deactivating rules, when the Web UI allows changes. Reading the rules is also needed. Configured as <c>Rules.Activate</c>.
         /// </summary>
         RulesActivate = 1 << 10,
 

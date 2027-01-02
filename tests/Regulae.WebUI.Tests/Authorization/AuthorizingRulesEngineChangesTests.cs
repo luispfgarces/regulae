@@ -173,6 +173,45 @@ namespace Regulae.WebUI.Tests.Authorization
             change.After.Rule.Active.Should().BeFalse();
         }
 
+        [Theory]
+        [InlineData(WebUIActions.RulesUpdate, true, 2, true)]
+        [InlineData(WebUIActions.RulesUpdate, false, 1, false)]
+        [InlineData(WebUIActions.RulesActivate, false, 2, false)]
+        [InlineData(WebUIActions.RulesUpdate | WebUIActions.RulesActivate, false, 2, true)]
+        public async Task UpdateRuleAsync_RequiresActivatePermissionToChangeActive(WebUIActions allowed, bool active, int priority, bool isAllowed)
+        {
+            var rulesEngine = await CreateRulesEngineAsync();
+            var sut = this.CreateSut(rulesEngine, allowed, listeners: []);
+            var rule = CreateRule("A", active);
+            rule.Priority = priority;
+
+            var result = await sut.UpdateRuleAsync(rule);
+
+            result.IsSuccess.Should().Be(isAllowed);
+            (await GetRuleAsync(rulesEngine, "A")).Priority.Should().Be(isAllowed ? priority : 1);
+        }
+
+        [Theory]
+        [InlineData(1, null, true)]
+        [InlineData(2, null, false)]
+        [InlineData(1, "2030-01-01Z", false)]
+        public async Task DeactivateRuleAsync_RequiresUpdatePermissionToChangeAnythingElse(int priority, string dateEnd, bool isAllowed)
+        {
+            var rulesEngine = await CreateRulesEngineAsync();
+            var sut = this.CreateSut(rulesEngine, WebUIActions.RulesActivate, listeners: []);
+            var rule = CreateRule("A");
+            rule.Priority = priority;
+            rule.DateEnd = dateEnd is null ? null : DateTime.Parse(dateEnd);
+
+            var result = await sut.DeactivateRuleAsync(rule);
+
+            result.IsSuccess.Should().Be(isAllowed);
+            var storedRule = await GetRuleAsync(rulesEngine, "A");
+            storedRule.Active.Should().Be(!isAllowed);
+            storedRule.Priority.Should().Be(1);
+            storedRule.DateEnd.Should().BeNull();
+        }
+
         [Fact]
         public async Task ReorderRulesAsync_Succeeds_ReportsNamesInOldAndNewOrder()
         {
@@ -209,10 +248,11 @@ namespace Regulae.WebUI.Tests.Authorization
                 .Which.Message.Should().ContainAll("ana", nameof(WebUIActions.RulesCreate), "Pricing", Discounts, "'C'");
         }
 
-        private static Rule CreateRule(string name) => Rule.Create(name)
+        private static Rule CreateRule(string name, bool active = true) => Rule.Create(name)
             .InRuleset(Discounts)
             .SetContent(name)
             .Since(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc))
+            .WithActive(active)
             .Build()
             .Rule;
 
@@ -224,6 +264,9 @@ namespace Regulae.WebUI.Tests.Authorization
             await rulesEngine.AddRuleAsync(CreateRule("B"), RuleAddPriorityOption.AtLargestNumber);
             return rulesEngine;
         }
+
+        private static async Task<Rule> GetRuleAsync(IRulesEngine rulesEngine, string name)
+            => (await rulesEngine.SearchAsync(new SearchArgs<string, string>(Discounts, DateTime.MinValue, DateTime.MaxValue))).Single(r => r.Name == name);
 
         private AuthorizingRulesEngine CreateSut(
             IRulesEngine rulesEngine,
