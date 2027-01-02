@@ -100,6 +100,12 @@ namespace Regulae.WebUI.Authorization
             return await this.inner.MatchOneAsync(ruleset, matchDateTime, conditions).ConfigureAwait(false);
         }
 
+        public Task<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames)
+            => this.GuardWriteAsync(
+                WebUIActions.RulesUpdate,
+                ruleset,
+                () => this.GuardWriteAsync(WebUIActions.RulesRead, ruleset, () => this.inner.ReorderRulesAsync(ruleset, ruleNames)));
+
         public async Task<IReadOnlyCollection<Rule>> SearchAsync(SearchArgs<string, string> searchArgs)
         {
             ArgumentNullException.ThrowIfNull(searchArgs);

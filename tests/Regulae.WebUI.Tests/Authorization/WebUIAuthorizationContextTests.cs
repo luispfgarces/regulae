@@ -123,6 +123,23 @@ namespace Regulae.WebUI.Tests.Authorization
             result.Errors.Should().ContainSingle().Which.Code.Should().Be(AuthorizingRulesEngine.AccessDeniedErrorCode);
         }
 
+        [Theory]
+        [InlineData(WebUIActions.RulesUpdate, false)]
+        [InlineData(WebUIActions.RulesRead, false)]
+        [InlineData(WebUIActions.RulesUpdate | WebUIActions.RulesRead, true)]
+        public async Task RulesEngine_ReorderRules_RequiresUpdateAndRead(WebUIActions actions, bool isAllowed)
+        {
+            // Arrange
+            var instance = await GetPricingAsync(o => o.Grant(g => g.ToRole("pricing").OnInstances("*").OnRulesets("*").Allow(WebUIActions.InstanceView | actions)));
+
+            // Act
+            var result = await instance.RulesEngine.ReorderRulesAsync(Discounts, [$"Vip rule for {Discounts}"]);
+
+            // Assert
+            result.IsSuccess.Should().Be(isAllowed);
+            result.Errors.Select(e => e.Code).Should().Equal(isAllowed ? [] : [AuthorizingRulesEngine.AccessDeniedErrorCode]);
+        }
+
         [Fact]
         public async Task CreateRqlEngine_GivenSearchDenied_ReportsRqlErrorAndHidesUnlistedRulesets()
         {

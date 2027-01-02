@@ -299,6 +299,41 @@ namespace Regulae.IntegrationTests.Common.Features.Providers
         });
 
         [Fact]
+        public async Task SaveRulesAsync_ExpandoObjectContent_CanBeReadAsClass()
+        {
+            var dataSource = await this.CreateDataSourceWithRulesetsAsync();
+            IDictionary<string, object?> content = new System.Dynamic.ExpandoObject();
+            content["Name"] = "Summer";
+            content["Rate"] = 12.5m;
+            content["Uses"] = 3;
+            content["Enabled"] = true;
+            content["Color"] = "Green";
+
+            await AddAsync(dataSource, CreateRule("A", 1, content: content));
+
+            var rule = (await GetAllAsync(dataSource)).Should().ContainSingle().Subject;
+            rule.ContentContainer.GetContentAs<Discount>().Should().BeEquivalentTo(new Discount
+            {
+                Name = "Summer",
+                Rate = 12.5m,
+                Uses = 3,
+                Enabled = true,
+                Color = Color.Green,
+            });
+        }
+
+        [Fact]
+        public async Task SaveRulesAsync_AllPrioritiesReversed_AreSaved()
+        {
+            var dataSource = await this.CreateDataSourceWithRulesetsAsync();
+            await AddAsync(dataSource, CreateRule("A", 1), CreateRule("B", 2), CreateRule("C", 3, active: false), CreateRule("D", 4));
+
+            await SaveAsync(dataSource, new Dictionary<string, int> { ["A"] = 4, ["B"] = 3, ["C"] = 2, ["D"] = 1 });
+
+            DescribePriorities(await GetAllAsync(dataSource)).Should().Equal("D:1", "C:2", "B:3", "A:4");
+        }
+
+        [Fact]
         public async Task SaveRulesAsync_PriorityChangesWithNewAndUpdatedRules_SavesAllOfThem()
         {
             var dataSource = await this.CreateDataSourceWithRulesetsAsync();

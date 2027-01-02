@@ -145,6 +145,21 @@ namespace Regulae
             /// The condition right operand value was expected to be an enumeration of values but instead a single value was specified.
             /// </summary>
             public const string R0028 = "R0028";
+
+            /// <summary>
+            /// The rule names given to re-order a ruleset must be the names of all its rules, each one specified once.
+            /// </summary>
+            public const string R0029 = "R0029";
+
+            /// <summary>
+            /// The condition used by the rule does not exist.
+            /// </summary>
+            public const string R0030 = "R0030";
+
+            /// <summary>
+            /// A condition with the same name already exists.
+            /// </summary>
+            public const string R0031 = "R0031";
         }
     }
 }

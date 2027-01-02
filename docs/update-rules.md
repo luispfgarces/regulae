@@ -17,3 +17,16 @@ RuleOperationResult ruleOperationResult = await rulesEngine.UpdateRuleAsync(rule
 ```
 
 Be sure to check on the returned `ruleOperationResult` if the operation was a success, as it may contain any errors occurred while updating rule if operation was a failure.
+
+
+## Re-order all the rules of a ruleset
+
+To change the priorities of several rules at once, give the names of all the rules of the ruleset in the new order:
+
+```csharp
+OperationResult operationResult = await rulesEngine.ReorderRulesAsync("Ruleset", ["Rule C", "Rule A", "Rule B"]);
+```
+
+The first rule gets priority 1, the second gets priority 2, and so on. Which one wins when several rules match depends on the priority criteria configured on the rules engine.
+
+All the rules of the ruleset must be included, even the inactive ones, and each one only once. Otherwise, or if the ruleset does not exist, the operation fails and no priority is changed.

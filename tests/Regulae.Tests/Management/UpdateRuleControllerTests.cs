@@ -144,6 +144,94 @@ namespace Regulae.Tests.Management
             result.Errors.Should().ContainSingle().Which.Code.Should().Be("R0008");
         }
 
+        [Theory]
+        [InlineData(new[] { "r3", "r1", "r2" }, new[] { "r3:1", "r1:2", "r2:3" })]
+        [InlineData(new[] { "r1", "r3", "r2" }, new[] { "r3:2", "r2:3" })]
+        public async Task ReorderRulesAsync_AllRules_SavesOnlyChangedPrioritiesInOneBatch(string[] ruleNames, string[] expectedChanges)
+        {
+            // Arrange
+            var rulesSource = CreateRulesSourceWithRuleset(CreateRule(1), CreateRule(2), CreateRule(3));
+            RulesBatch batch = null;
+            rulesSource.Setup(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()))
+                .Callback<SaveRulesArgs>(args => batch = args.Batch)
+                .Returns(new ValueTask());
+            var sut = new UpdateRuleController(rulesSource.Object, Mock.Of<IValidatorProvider>());
+
+            // Act
+            var result = await sut.ReorderRulesAsync("rs", ruleNames);
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            rulesSource.Verify(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()), Times.Once);
+            batch.Ruleset.Should().Be("rs");
+            batch.PriorityChanges.Select(x => $"{x.Key}:{x.Value}").Should().BeEquivalentTo(expectedChanges);
+            batch.RulesToAdd.Should().BeEmpty();
+            batch.RulesToUpdate.Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task ReorderRulesAsync_SameOrder_SavesNothing()
+        {
+            // Arrange
+            var rulesSource = CreateRulesSourceWithRuleset(CreateRule(1), CreateRule(2));
+            var sut = new UpdateRuleController(rulesSource.Object, Mock.Of<IValidatorProvider>());
+
+            // Act
+            var result = await sut.ReorderRulesAsync("rs", ["r1", "r2"]);
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            rulesSource.Verify(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(new[] { "r2" }, "r1")]
+        [InlineData(new[] { "r2", "r1", "r2" }, "r2")]
+        [InlineData(new[] { "r2", "r1", "r9" }, "r9")]
+        [InlineData(new[] { "r2", "r1", "R1" }, "R1")]
+        [InlineData(new[] { "r2", "r1", null }, "")]
+        public async Task ReorderRulesAsync_NamesDoNotMatchRules_FailsAndSavesNothing(string[] ruleNames, string nameInError)
+        {
+            // Arrange
+            var rulesSource = CreateRulesSourceWithRuleset(CreateRule(1), CreateRule(2));
+            var sut = new UpdateRuleController(rulesSource.Object, Mock.Of<IValidatorProvider>());
+
+            // Act
+            var result = await sut.ReorderRulesAsync("rs", ruleNames);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            var error = result.Errors.Should().ContainSingle().Subject;
+            error.Code.Should().Be("R0029");
+            error.Message.Should().Contain($"'{nameInError}'");
+            rulesSource.Verify(x => x.SaveRulesAsync(It.IsAny<SaveRulesArgs>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ReorderRulesAsync_RulesetDoesNotExist_Fails()
+        {
+            // Arrange
+            var rulesSource = CreateRulesSourceWithRuleset();
+            var sut = new UpdateRuleController(rulesSource.Object, Mock.Of<IValidatorProvider>());
+
+            // Act
+            var result = await sut.ReorderRulesAsync("other", []);
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Should().ContainSingle().Which.Code.Should().Be("R0006");
+        }
+
+        private static Mock<IRulesSource> CreateRulesSourceWithRuleset(params Rule[] rules)
+        {
+            var rulesSource = new Mock<IRulesSource>();
+            rulesSource.Setup(x => x.GetRulesetsAsync(It.IsAny<GetRulesetsArgs>()))
+                .ReturnsAsync(new Dictionary<string, Ruleset> { ["rs"] = new Ruleset("rs", DateTime.UtcNow) });
+            rulesSource.Setup(x => x.GetRulesFilteredAsync(It.Is<GetRulesFilteredArgs>(a => a.Ruleset == "rs" && a.Name == null && a.Priority == null)))
+                .ReturnsAsync(rules);
+            return rulesSource;
+        }
+
         private static IRulesSource CreateRulesSource(params Rule[] rules)
             => Mock.Of<IRulesSource>(x => x.GetRulesFilteredAsync(It.IsAny<GetRulesFilteredArgs>()) == new ValueTask<IReadOnlyCollection<Rule>>(rules));
 

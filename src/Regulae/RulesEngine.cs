@@ -76,6 +76,12 @@ namespace Regulae
                 return Operation.Failure(OperationError.Create("R000", "A condition must have a non-null, blank, or whitespace name."));
             }
 
+            var existentConditions = await this.rulesSource.GetConditionsAsync(new GetConditionsArgs()).ConfigureAwait(false);
+            if (existentConditions.ContainsKey(name))
+            {
+                return Operation.Failure(OperationError.Create(Constants.ErrorCodes.R0031, $"The condition '{name}' already exists."));
+            }
+
             var args = new CreateConditionArgs
             {
                 DataType = dataType,
@@ -205,6 +211,19 @@ namespace Regulae
             return this.Options.PriorityCriteria == PriorityCriterias.PrioritizeSmallestNumber
                 ? this.EvalOneTraverse(orderedRules, evaluationOptions, conditionsAsOperands, active: true)
                 : this.EvalOneReverse(orderedRules, evaluationOptions, conditionsAsOperands, active: true);
+        }
+
+        /// <inheritdoc/>
+        public Task<OperationResult> ReorderRulesAsync(string ruleset, IReadOnlyList<string> ruleNames)
+        {
+            if (string.IsNullOrWhiteSpace(ruleset))
+            {
+                throw new ArgumentNullException(nameof(ruleset));
+            }
+
+            ArgumentNullException.ThrowIfNull(ruleNames);
+
+            return this.ChangeRulesAsync(() => this.updateRuleController.ReorderRulesAsync(ruleset, ruleNames)).AsTask();
         }
 
         /// <inheritdoc/>
